@@ -108,6 +108,14 @@ exec sed -i {1i `include \"kv_macros.svh\"\n`include \"caliptra_reg_field_define
 remove_files [ glob $caliptrartlDir/src/aes/rtl/aes_clp_wrapper.sv ]
 add_files $outputDir/aes_clp_wrapper.sv
 
+# Replace mldsa_ctrl with a version that writes the signature challenge register once.
+# The original repeats the same assignment SIGNATURE_NUM_DWORDS times, and Vivado needs
+# over an hour and 160 GB of memory to reduce that.
+file copy $adbDir/src/mldsa_top/rtl/mldsa_ctrl.sv $outputDir/mldsa_ctrl.sv
+exec sed -i {/dword < SIGNATURE_NUM_DWORDS; dword++) begin$/{N;N;s/.*\n\(.*\)\n.*/\1/}} $outputDir/mldsa_ctrl.sv
+remove_files $adbDir/src/mldsa_top/rtl/mldsa_ctrl.sv
+add_files $outputDir/mldsa_ctrl.sv
+
 # Mark all Verilog sources as SystemVerilog because some of them have SystemVerilog syntax.
 set_property file_type SystemVerilog [get_files *.v]
 

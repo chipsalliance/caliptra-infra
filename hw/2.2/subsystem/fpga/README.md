@@ -109,11 +109,6 @@ strap. ES1 samples are cleared only through the ES1 FIFO reset register, not by
 subsystem reset. Images built with `DUAL_ITRNG=FALSE` report no dual-iTRNG
 capability and ignore strap writes.
 
-The build applies additional placement spreading and congestion settings when
-Vivado exposes the `STEPS.PLACE_DESIGN.ARGS.SUBDIRECTIVE` run property. Otherwise,
-it prints a warning and uses the `Explore` directive alone. Check placement and
-timing results before using the generated image.
-
 This checkout uses Caliptra SS `ff7e6742` and its pinned `third_party/usb2`
 (`04d20f8f`) submodule. The FPGA wrapper preserves the existing I3C and backdoor
 ROM/OTP interfaces, provides the 4 KiB MCU ROM-patch SRAM, and uses TRNG source 0
