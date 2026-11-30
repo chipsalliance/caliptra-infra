@@ -265,6 +265,9 @@ in
       "mkdir -p $out; touch $out/${config.system.boot.loader.initrdFile}";
   boot.kernel.enable = !isZcu104;
   boot.kernelPackages = lib.mkIf (!isZcu104) (pkgs.linuxPackagesFor vck190KernelBundle.linuxXlnx);
+  # Install `caliptra_fpga_hcd` for on-demand `modprobe` without auto-loading it at boot,
+  # because the driver probes 0xA401_4000 and must only run while a USB-enabled bitstream is loaded.
+  boot.extraModulePackages = lib.optionals (!isZcu104) [ vck190KernelBundle.caliptraFpgaHcd ];
   system.systemBuilderCommands = lib.mkIf isZcu104 ''
     ln -s ${zcu104Boot.kernelModules} $out/kernel-modules
   '';
@@ -277,6 +280,7 @@ in
 
   services.udev.extraRules = ''
     SUBSYSTEM=="uio", MODE="0666"
+    SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", MODE="0666"
     KERNEL=="caliptra-rom-backdoor", MODE="0666"
   '';
 

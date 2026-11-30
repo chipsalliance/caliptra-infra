@@ -14,6 +14,7 @@ Every component of the SD card image is built reproducibly in Nix without requir
   - `BOOT.BIN`: Assembled directly from the variant's Vivado `.xsa` archive (`*_boot.pdi`, `plm.elf`, `psm_fw.elf`) + `system.dtb` + `bl31.elf` + `u-boot.elf` using `bootgen -arch versal`.
 - **`nix/kernel.nix`** (VCK-190 `core` & `subsystem`):
   - `linux-xlnx`: Cross-compiled `github:Xilinx/linux-xlnx` (`6.6.40-xilinx-g2b7f6f70a62a`, `xlnx_rebase_v6.6_LTS_2024.2`) with `xilinx_defconfig`, `uio_pdrv_genirq` (`generic-uio`), and parallel per-CPU SquashFS decompression.
+  - `caliptra-fpga-hcd`: Out-of-tree Linux USB 2.0 Host Controller Driver (`caliptra_fpga_hcd/caliptra_fpga_hcd.c`) installed via `boot.extraModulePackages` for on-demand `modprobe caliptra_fpga_hcd`.
   - `mkBootScr`: U-Boot boot script image built via `mkimage`.
 - **`nix/zcu104-boot.nix`** (ZCU104 `1.x`):
   - Fetches Canonical's Xilinx ZCU Ubuntu 22.04 `system-boot.tar.gz` (`boot1041.bin`, `image.fit` with kernel `5.15.0-1015-xilinx-zynqmp`), extracts `/lib/modules/5.15.0-1015-xilinx-zynqmp` from the FIT initramfs for NixOS, and compiles `boot.scr.uimg` on `ttyPS0,115200`.
@@ -42,5 +43,6 @@ nix build path:.#boot-bin-core
 nix build path:.#system-dtb-subsystem
 nix build path:.#system-dtb-core
 nix build path:.#linux-xlnx
+nix build path:.#caliptra-fpga-hcd
 nix build path:.#zcu104-kernel-modules
 ```
