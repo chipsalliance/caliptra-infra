@@ -2,27 +2,33 @@
 
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Error, ErrorKind},
+    io::{BufRead, BufReader, Error},
     path::{Path, PathBuf},
 };
 
-const REQUIRED_TEXT: &str = "Licensed under the Apache-2.0 license";
-const EXTENSIONS: &[&str] = &["rs", "h", "c", "cpp", "cc", "toml", "sh", "py", "ld", "go"];
+use anyhow::{anyhow, Result};
+use clap::Parser;
+use git2::Repository;
 
-const IGNORED_PATHS: &[&str] = &[
-    // BSD-licensed
-    "./sw-emulator/compliance-test/target-files/link.ld",
-    "./runtime/dpe",
-    "./hw-latest/fpga/caliptra_build",
-    "./hw/1.0/rtl",
-    "./hw/latest/rtl",
-    "./hw/latest/caliptra-ss",
-    "./hw/latest/i3c-core-rtl",
-    "./ci-tools/fpga-boss/image/mnt",
-    "./ci-tools/fpga-image/out",
+const REQUIRED_TEXT: &str = "Licensed under the Apache-2.0 license";
+const EXTENSIONS: &[&str] = &[
+    "rs", "h", "c", "cpp", "cc", "toml", "sh", "py", "ld", "go", "nix",
 ];
 
-const IGNORED_DIRS: &[&str] = &[".git", "caliptra-rtl", "out", "target"];
+/// Caliptra tooling to check and apply file headers
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    /// Only check files (don't fix headers)
+    #[arg(short, long)]
+    check: bool,
+    /// Don't use git to ignore files ignored by git
+    #[arg(long)]
+    no_vcs: bool,
+    /// Path to ignore (allowed multiple times)
+    #[arg(short, long)]
+    ignore: Vec<PathBuf>,
+}
 
 fn add_path(path: &Path) -> impl Fn(Error) -> Error + Copy + '_ {
     move |e: Error| Error::new(e.kind(), format!("{path:?}: {e}"))
@@ -37,10 +43,9 @@ fn check_file_contents(path: &Path, contents: impl BufRead) -> Result<(), Error>
             return Ok(());
         }
     }
-    Err(Error::new(
-        ErrorKind::Other,
-        format!("File {path:?} doesn't contain {REQUIRED_TEXT:?} in the first {N} lines"),
-    ))
+    Err(Error::other(format!(
+        "File {path:?} doesn't contain {REQUIRED_TEXT:?} in the first {N} lines"
+    )))
 }
 
 fn check_file(path: &Path) -> Result<(), Error> {
@@ -53,13 +58,12 @@ fn fix_file(path: &Path) -> Result<(), Error> {
 
     let mut contents = Vec::from(match path.extension().and_then(|s| s.to_str()) {
         Some("rs" | "h" | "c" | "cpp" | "cc" | "go") => format!("// {REQUIRED_TEXT}\n"),
-        Some("toml" | "sh" | "py") => format!("# {REQUIRED_TEXT}\n"),
+        Some("toml" | "sh" | "py" | "nix") => format!("# {REQUIRED_TEXT}\n"),
         Some("ld") => format!("/* {REQUIRED_TEXT} */\n"),
         other => {
-            return Err(std::io::Error::new(
-                ErrorKind::Other,
-                format!("Unknown extension {other:?}"),
-            ))
+            return Err(std::io::Error::other(format!(
+                "Unknown extension {other:?}"
+            )))
         }
     });
     let mut prev_contents = std::fs::read(path).map_err(wrap_err)?;
@@ -71,26 +75,53 @@ fn fix_file(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn find_files(dir: &Path, result: &mut Vec<PathBuf>) -> Result<(), Error> {
+/// Return a vector of all submodule paths (absolute)
+fn submodule_paths(repo: &Repository) -> Result<Vec<PathBuf>> {
+    let work_dir = repo.workdir().ok_or(anyhow!(
+        "Could not get git working directory (bare repository?)"
+    ))?;
+    repo.submodules()?
+        .iter()
+        .map(|s| Ok(work_dir.join(s.path())))
+        .collect()
+}
+
+/// Find files to check / fix
+///
+/// # Arguments:
+/// - `dir`: path to start from
+/// - `result`: Vec to store paths to selected files
+/// - `repo`: Git repository (to ignore paths also ignored by git)
+/// - `ignore`: Additional (canonical) paths to ignore
+fn find_files(
+    dir: &Path,
+    result: &mut Vec<PathBuf>,
+    repo: Option<&Repository>,
+    ignore: &[PathBuf],
+) -> Result<()> {
     let wrap_err = add_path(dir);
+
     for file in std::fs::read_dir(dir).map_err(wrap_err)? {
         let file = file.map_err(wrap_err)?;
         let file_path = &file.path();
         let wrap_err = add_path(file_path);
+        let abs_file_path = file_path.canonicalize().map_err(wrap_err)?;
         let file_type = file.file_type().map_err(wrap_err)?;
-        if let Some(file_path) = file_path.to_str() {
-            if IGNORED_PATHS.contains(&file_path) {
+
+        if let Some(r) = repo {
+            if r.is_path_ignored(&abs_file_path)? {
                 continue;
             }
         }
-        if file_type.is_dir() {
-            if let Some(file_name) = file.file_name().to_str() {
-                if IGNORED_DIRS.contains(&file_name) {
-                    continue;
-                }
-            }
-            find_files(file_path, result)?;
+
+        if ignore.iter().any(|p| p == &abs_file_path) {
+            continue;
         }
+
+        if file_type.is_dir() {
+            find_files(file_path, result, repo, ignore)?;
+        }
+
         if let Some(Some(extension)) = file.path().extension().map(|s| s.to_str()) {
             if file_type.is_file() && EXTENSIONS.contains(&extension) {
                 result.push(file_path.into());
@@ -100,25 +131,43 @@ fn find_files(dir: &Path, result: &mut Vec<PathBuf>) -> Result<(), Error> {
     Ok(())
 }
 
-fn main() {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+fn main() -> Result<()> {
+    let args = Args::parse();
     let pwd = Path::new(".");
 
-    let check_only = if args == ["--check"] {
-        true
-    } else if args.is_empty() {
-        false
+    let repo = if !args.no_vcs {
+        let repo = match Repository::discover(pwd) {
+            Ok(r) => r,
+            Err(e) => {
+                println!("Failed to discover git repository: {e}");
+                std::process::exit(1);
+            }
+        };
+        Some(repo)
     } else {
-        println!("Usage: file-header-fix [--check]");
-        std::process::exit(1);
+        None
     };
 
+    let mut ignore = if let Some(r) = &repo {
+        submodule_paths(r)?
+    } else {
+        Vec::new()
+    };
+    ignore.extend_from_slice(&args.ignore);
+
+    // Filter all elements on our ignore list for those
+    // that are actually present and canonicalize the path.
+    let ignore: Vec<PathBuf> = ignore
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+
     let mut files = Vec::new();
-    find_files(pwd, &mut files).unwrap();
+    find_files(pwd, &mut files, repo.as_ref(), &ignore).unwrap();
     files.sort();
     let mut failed = false;
     for file in files.iter() {
-        if !check_only && check_file(file).is_err() {
+        if !args.check && check_file(file).is_err() {
             fix_file(file).unwrap();
         }
         if let Err(e) = check_file(file) {
@@ -127,14 +176,15 @@ fn main() {
         }
     }
     if failed {
-        println!("To fix, run \"ci-tools/file-header-fix.sh\" from the repo root.");
         std::process::exit(2);
     }
+    Ok(())
 }
 
 #[cfg(test)]
 mod test {
     use crate::*;
+    use std::io::ErrorKind;
 
     #[test]
     fn test_check_success() {
