@@ -95,14 +95,16 @@ add_files [ glob $usbDir/integration/rtl/generated/*.svh ]
 add_files [ glob $usbDir/integration/rtl/*.sv ]
 add_files [ glob $usbDir/integration/rtl/generated/*.sv ]
 add_files [ glob $usbDir/usb_hub_composite_device/RTL/INTERFACE/*.vhdl ]
+add_files [ glob $usbDir/usb_hub_composite_device/RTL/RTL/*.sv ]
 add_files [ glob $usbDir/usb_hub_composite_device/RTL/RTL/*.vhdl ]
 # FPGA 60 MHz ULPI timing + CDC + OCP EP0 toggle fixes:
 # - usb_pie_sync_stp.patch: drive ULPI STP from registered ulpi_stp_r instead of
 #   the 17-LUT-level ulpi_stp_async low-power wake cone.
 # - usb_compound_ulpi_clk.patch: drive pie_clk directly from ulpi_clk instead of
 #   a glitchy behavioral utmi_clk/ulpi_clk LUT mux.
-# - usb_synchronizer_60mhz.patch: register pie_dev_selected into hclk and
-#   epinfo_* into FsClk (ulpi_clk) so the pie_clk -> hclk -> pie_clk cone is cut.
+# - usb_synchronizer_60mhz.patch: register the remaining epinfo_toggle and
+#   epinfo_txdata signals into FsClk (ulpi_clk) after pie_dev_selected and
+#   epinfo metadata capture were upstreamed in usb2#116.
 # - usb_ocp_arb_toggle_fix.patch: keep rsp_live_active_c deasserted in
 #   T_IDLE/T_MIRROR (EP0 toggle separation/reset was upstreamed in usb2#120).
 if {![info exists USB_ULPI_SYNC_STP] || $USB_ULPI_SYNC_STP} {

@@ -1,84 +1,46 @@
-218c218,228
-< signal pie_lowpower_n_s  : std_logic;
----
-> signal pie_lowpower_n_s  : std_logic;
-> signal sync_pie_dev_selected_s : integer range 0 to C_NBDEV - 1;
-> signal epinfo_active_s           : std_logic;
-> signal epinfo_disabled_s         : std_logic;
-> signal epinfo_toggle_s           : std_logic;
-> signal epinfo_stall_s            : std_logic;
-> signal epinfo_iso_s              : std_logic;
-> signal epinfo_ratefeedbackmode_s : std_logic;
-> signal epinfo_nbytes_s           : std_logic_vector(TXNBYTES_BITS-1 downto 0);
-> signal epinfo_maxpacket_s        : std_logic_vector(1 downto 0);
-> signal epinfo_txdata_s           : std_logic_vector(USB_DATAWIDTH-1 downto 0);
-228c238,246
-<       epinfo_valid_ss        <= '0';
----
->       epinfo_valid_ss        <= '0';
->       epinfo_active_s        <= '0';
->       epinfo_disabled_s      <= '0';
->       epinfo_toggle_s        <= '0';
->       epinfo_stall_s         <= '0';
->       epinfo_iso_s           <= '0';
->       epinfo_ratefeedbackmode_s <= '0';
->       epinfo_nbytes_s        <= (others => '0');
->       epinfo_maxpacket_s     <= (others => '0');
-231c249,250
-<       epinfo_txdata_valid_ss <= '0';
----
->       epinfo_txdata_valid_ss <= '0';
->       epinfo_txdata_s        <= (others => '0');
-268c287,295
-<       epinfo_valid_ss        <= epinfo_valid_s;
----
->       epinfo_valid_ss        <= epinfo_valid_s;
->       epinfo_active_s        <= epinfo_sync_active;
->       epinfo_disabled_s      <= epinfo_sync_disabled;
->       epinfo_toggle_s        <= epinfo_sync_toggle;
->       epinfo_stall_s         <= epinfo_sync_stall;
->       epinfo_iso_s           <= epinfo_sync_iso;
->       epinfo_ratefeedbackmode_s <= epinfo_sync_ratefeedbackmode;
->       epinfo_nbytes_s        <= epinfo_sync_nbytes;
->       epinfo_maxpacket_s     <= epinfo_sync_maxpacket;
-271c298,299
-<       epinfo_txdata_valid_ss <= epinfo_txdata_valid_s;
----
->       epinfo_txdata_valid_ss <= epinfo_txdata_valid_s;
->       epinfo_txdata_s        <= epinfo_sync_txdata;
-379c407,408
-<       usbreg_phy_test_mode_toggle <= '0';
----
->       usbreg_phy_test_mode_toggle <= '0';
->       sync_pie_dev_selected_s <= 0;
-389c418,419
-<       sync_VBusDebounced_ss         <= sync_VBusDebounced_s;
----
->       sync_VBusDebounced_ss         <= sync_VBusDebounced_s;
->       sync_pie_dev_selected_s       <= pie_dev_selected;
-512,519c542,549
-<   epinfo_active            <= epinfo_sync_active;
-<   epinfo_disabled          <= epinfo_sync_disabled;
-<   epinfo_toggle            <= epinfo_sync_toggle;
-<   epinfo_stall             <= epinfo_sync_stall;
-<   epinfo_iso               <= epinfo_sync_iso;
-<   epinfo_ratefeedbackmode  <= epinfo_sync_ratefeedbackmode;
-<   epinfo_nbytes            <= epinfo_sync_nbytes;
-<   epinfo_maxpacket         <= epinfo_sync_maxpacket;
----
->   epinfo_active            <= epinfo_active_s;
->   epinfo_disabled          <= epinfo_disabled_s;
->   epinfo_toggle            <= epinfo_toggle_s;
->   epinfo_stall             <= epinfo_stall_s;
->   epinfo_iso               <= epinfo_iso_s;
->   epinfo_ratefeedbackmode  <= epinfo_ratefeedbackmode_s;
->   epinfo_nbytes            <= epinfo_nbytes_s;
->   epinfo_maxpacket         <= epinfo_maxpacket_s;
-521c551
-<   epinfo_txdata            <= epinfo_sync_txdata;
----
->   epinfo_txdata            <= epinfo_txdata_s;
-577c607
-<   sync_pie_dev_selected   <= pie_dev_selected;
----
->   sync_pie_dev_selected   <= sync_pie_dev_selected_s;
+--- a/usb_synchronizer.m.vhdl
++++ b/usb_synchronizer.m.vhdl
+@@ -223,6 +223,8 @@
+ signal LPM_TM_Suspend_s  : boolean;
+ signal TM_Suspend_s      : boolean;
+ signal pie_lowpower_n_s  : std_logic;
++signal epinfo_toggle_s   : std_logic;
++signal epinfo_txdata_s   : std_logic_vector(USB_DATAWIDTH-1 downto 0);
+ 
+ component usb_pulse_synchronizer is
+   generic (DATA_WIDTH : positive := 1);
+@@ -282,6 +284,8 @@
+ 
+       epinfo_txdata_valid_s  <= '0';
+       epinfo_txdata_valid_ss <= '0';
++      epinfo_toggle_s        <= '0';
++      epinfo_txdata_s        <= (others => '0');
+ 
+       sieint_txdatafetched_toggle <= '0';
+       endtransfer_payload_pie    <= (others => '0');
+@@ -317,6 +321,8 @@
+     elsif FsClk'event and FsClk = '1' then
+       epinfo_txdata_valid_s  <= epinfo_sync_txdata_valid;
+       epinfo_txdata_valid_ss <= epinfo_txdata_valid_s;
++      epinfo_toggle_s        <= epinfo_sync_toggle;
++      epinfo_txdata_s        <= epinfo_sync_txdata;
+ 
+       if sieint_txdatafetched = '1' then
+         sieint_txdatafetched_toggle <= not(sieint_txdatafetched_toggle);
+@@ -585,14 +591,14 @@
+ 
+   epinfo_active            <= epinfo_metadata_q(0);
+   epinfo_disabled          <= epinfo_metadata_q(1);
+-  epinfo_toggle            <= epinfo_sync_toggle;
++  epinfo_toggle            <= epinfo_toggle_s;
+   epinfo_stall             <= epinfo_metadata_q(2);
+   epinfo_iso               <= epinfo_metadata_q(3);
+   epinfo_ratefeedbackmode  <= epinfo_sync_ratefeedbackmode;
+   epinfo_nbytes            <= epinfo_metadata_q(epinfo_metadata_q'high downto 6);
+   epinfo_maxpacket         <= epinfo_metadata_q(5 downto 4);
+ 
+-  epinfo_txdata            <= epinfo_sync_txdata;
++  epinfo_txdata            <= epinfo_txdata_s;
+ 
+   sync_VBusDebounced       <= sync_VBusDebounced_ss;
+   sync_avalid              <= sync_avalid_ss;

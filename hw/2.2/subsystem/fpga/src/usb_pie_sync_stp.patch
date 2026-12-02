@@ -1,34 +1,55 @@
-1073,1074c1073,1080
-< ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
-<             ulpi_stp_async;
----
-> -- FPGA (caliptra-mcu-sw hw/latest/fpga/src/usb_pie_sync_stp.patch):
-> -- ulpi_stp_async is a combinational decode of ulpi_oper_state_nxt used only to
-> -- wake a ULPI PHY whose clock has stopped (ULPI_OPER_EXIT_LOW_POWER). The
-> -- in-fabric PHY never stops its clock, but the deep next-state cone muxed onto
-> -- the STP output (~17 LUT levels on the VCK-190) prevents the 60 MHz ULPI
-> -- domain from closing timing. Drive STP from the registered copy only;
-> -- EXIT_LOW_POWER asserts ulpi_stp_r while waiting for DIR to fall.
-> ulpi_stp <= ulpi_stp_r;
-4338c4344
-< set_ulpi_req_low_power_mode <= '1' when suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
----
-> set_ulpi_req_low_power_mode <= '1' when ULPI_SUPPORT and phy_mode = '1' and suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
-4845,4847c4851,4855
-<          clear_ulpi_async_mode <= '1';
-<          ulpi_oper_state_nxt <= ULPI_OPER_IDLE;
-<       end if;
----
->          clear_ulpi_async_mode <= '1';
->          ulpi_oper_state_nxt <= ULPI_OPER_IDLE;
->       else
->          ulpi_stp_nxt <= '1'; -- FPGA: registered STP replaces ulpi_stp_async (see usb_pie_sync_stp.patch)
->       end if;
-4982c4990
-<       elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP then
----
->       elsif (clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) or clear_ulpi_req_low_power_mode = '1' then
-5013c5021
-<       elsif clear_ulpi_req_txcmd = '1' then
----
->       elsif clear_ulpi_req_txcmd = '1' or (clear_ulpi_req_low_power_mode = '1' and ulpi_oper_state_r = ULPI_OPER_IDLE and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
+--- a/usb_pie.m.vhdl
++++ b/usb_pie.m.vhdl
+@@ -1074,8 +1074,14 @@
+ ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
+                      else '0';
+ 
+-ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
+-            ulpi_stp_async;
++-- FPGA (caliptra-mcu-sw hw/latest/fpga/src/usb_pie_sync_stp.patch):
++-- ulpi_stp_async is a combinational decode of ulpi_oper_state_nxt used only to
++-- wake a ULPI PHY whose clock has stopped (ULPI_OPER_EXIT_LOW_POWER). The
++-- in-fabric PHY never stops its clock, but the deep next-state cone muxed onto
++-- the STP output (~17 LUT levels on the VCK-190) prevents the 60 MHz ULPI
++-- domain from closing timing. Drive STP from the registered copy only;
++-- EXIT_LOW_POWER asserts ulpi_stp_r while waiting for DIR to fall.
++ulpi_stp <= ulpi_stp_r;
+ 
+ ulpi_stp_async <= ulpi_pwrctrl_wakeup;
+ 
+@@ -4349,7 +4355,7 @@
+ set_ulpi_req_txcmd_fct_ctrl_susp <= set_ulpi_req_low_power_mode;
+ 
+ 
+-set_ulpi_req_low_power_mode <= '1' when suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
++set_ulpi_req_low_power_mode <= '1' when ULPI_SUPPORT and phy_mode = '1' and suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
+                                     set_ulpi_req_txcmd_fct_ctrl_wr_oprst='1'  or -- enter into suspend during ULPI reset cycle
+                                    (bus_event_state_r /= BUS_EVENT_INIT and usbreg_dev_connect = '0') or -- disconnect (No USB suspend)
+      (bus_event_state_r = BUS_EVENT_INIT and usbreg_dev_connect = '0' and set_new_rxcmd ='1' and ulpi_vbusvalid_cmd = '0')or -- false interrupt after disconnect (No USB suspend)
+@@ -4844,6 +4850,8 @@
+       -- should not be an issue for the phy
+          clear_ulpi_async_mode <= '1';
+          ulpi_oper_state_nxt <= ULPI_OPER_IDLE;
++      else
++         ulpi_stp_nxt <= '1'; -- FPGA: registered STP replaces ulpi_stp_async (see usb_pie_sync_stp.patch)
+       end if;
+ 
+    when others =>
+@@ -4992,7 +5000,7 @@
+       end if;
+       if set_ulpi_req_txcmd_fct_ctrl_susp = '1' then
+         ulpi_req_txcmd_fct_ctrl_susp_r <= '1';
+-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP then
++      elsif (clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) or clear_ulpi_req_low_power_mode = '1' then
+          ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
+       end if;
+       if set_ulpi_req_txcmd_otg_ctrl_wr_oprst = '1' then
+@@ -5023,7 +5031,7 @@
+       if set_ulpi_arb_reg_pending = '1' then  -- pending register name needs to be memorized
+          ulpi_arb_reg_r <= ulpi_arb_reg_nxt;
+          ulpi_arb_reg_pending_r <= '1';
+-      elsif clear_ulpi_req_txcmd = '1' then
++      elsif clear_ulpi_req_txcmd = '1' or (clear_ulpi_req_low_power_mode = '1' and ulpi_oper_state_r = ULPI_OPER_IDLE and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
+          ulpi_arb_reg_r <= (others => '0');
+          ulpi_arb_reg_pending_r <= '0';
+       end if;
