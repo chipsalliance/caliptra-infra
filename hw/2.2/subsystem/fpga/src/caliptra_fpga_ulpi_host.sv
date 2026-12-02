@@ -538,7 +538,11 @@ module caliptra_fpga_ulpi_host #(
                         end
                     end
                     6'h03: begin // HOST_CMD (0x0C)
-                        if (!host_busy && (wdat[2:0] != OP_NOP)) begin
+                        // SOFs are autonomous: queue a software command behind
+                        // one without overwriting pending or active commands.
+                        if (!cmd_pending &&
+                            ((hl_state == HL_IDLE) || (hl_state == HL_AUTO_SOF)) &&
+                            (wdat[2:0] != OP_NOP)) begin
                             cmd_op          <= wdat[2:0];
                             cmd_data_toggle <= wdat[3];
                             cmd_rxcmd_ls    <= wdat[5:4];
