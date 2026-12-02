@@ -31,6 +31,35 @@ The ARM CPU takes the place of an SOC manager and can drive stimulus to Caliptra
 
 ![](./images/caliptra_ss_fpga_block_diagram.svg)
 
+### Internal USB host command submission
+
+The internal host accepts one software command while idle or transmitting an
+automatic SOF. The latter is held in the existing pending slot and executes
+after the SOF. Acceptance clears the previous DONE/error flags; BUSY remains
+asserted until the queued command completes. An occupied pending slot or active
+software transaction cannot be overwritten. Software must still serialize
+commands and wait for completion before submitting another.
+
+This prevents an automatic SOF starting between a software idle-status read and
+its command write from silently dropping the command and exposing a stale
+DONE/PID. It does not change the MMIO layout or the 64-byte packet buffers.
+Existing bitstreams require the software workaround that pauses automatic SOFs
+before waiting for idle and submitting each command.
+
+Run the focused command-arbitration regression from this directory:
+
+```shell
+verilator --binary --timing --unroll-count 512 -Wno-fatal \
+  --top-module ulpi_host_command_tb --Mdir /tmp/ulpi-host-command-test \
+  src/caliptra_fpga_ulpi_host.sv tests/ulpi_host_command_tb.sv
+/tmp/ulpi-host-command-test/Vulpi_host_command_tb
+```
+
+The test exercises SOF-time command acceptance, fresh BUSY/DONE state, exactly
+one execution, pending/active command overwrite protection, and soft-reset
+discard. It models an already negotiated HS link; it is not a USB device-core
+or physical-board qualification test.
+
 ### Requirements: ###
  - Vivado
    - Version v2022.2 or 2024.2
