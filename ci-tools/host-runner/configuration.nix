@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 # Nix configuration for a caliptra fpga runner host
 
 {

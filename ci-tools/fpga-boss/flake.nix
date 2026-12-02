@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 {
   description = "A tool to manage Caliptra FPGA runners";
 
