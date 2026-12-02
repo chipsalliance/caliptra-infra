@@ -20,13 +20,21 @@ variable "github_org" {
   type = string
 }
 
+data "google_compute_zones" "available" {
+  project    = var.project_id
+  region     = var.region
+  status     = "UP"
+  depends_on = [google_project_service.enabled_apis]
+}
+
 locals {
   cf_env_vars = {
-    GCP_ZONE    = var.zone
-    GCP_REGION  = var.region
-    GCP_PROJECT = var.project_id
+    GCP_ZONE      = var.zone
+    GCP_ZONES     = join(",", data.google_compute_zones.available.names)
+    GCP_REGION    = var.region
+    GCP_PROJECT   = var.project_id
     GITHUB_APP_ID = var.github_app_id
-    GITHUB_ORG = var.github_org
+    GITHUB_ORG    = var.github_org
   }
 }
 
@@ -49,6 +57,9 @@ resource "google_service_account" "vm_maintenance_scheduler" {
 }
 resource "google_service_account" "vm_creator" {
   account_id = "vm-creator"
+}
+resource "google_service_account" "webhook_receiver" {
+  account_id = "webhook-receiver"
 }
 resource "google_service_account" "bitstream_writer" {
   account_id = "bitstream-writer"
@@ -77,6 +88,7 @@ resource "google_project_service" "enabled_apis" {
     "cloudbuild.googleapis.com",
     "cloudfunctions.googleapis.com",
     "cloudscheduler.googleapis.com",
+    "cloudtasks.googleapis.com",
     "compute.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
@@ -94,7 +106,7 @@ resource "google_storage_bucket" "bitstreams" {
   location                    = "US"
   force_destroy               = false
   uniform_bucket_level_access = true
-  depends_on = [google_project_service.enabled_apis]
+  depends_on                  = [google_project_service.enabled_apis]
 }
 
 resource "google_storage_bucket_iam_binding" "bitstreams_public_reader" {
@@ -122,7 +134,7 @@ resource "google_storage_bucket" "caliptra_reports" {
   location                    = "US"
   force_destroy               = false
   uniform_bucket_level_access = true
-  depends_on = [google_project_service.enabled_apis]
+  depends_on                  = [google_project_service.enabled_apis]
 }
 
 resource "google_storage_bucket_iam_binding" "reports_reader" {
@@ -152,7 +164,7 @@ resource "google_storage_bucket" "caliptra_reports_embargoed" {
   location                    = "US"
   force_destroy               = false
   uniform_bucket_level_access = true
-  depends_on = [google_project_service.enabled_apis]
+  depends_on                  = [google_project_service.enabled_apis]
 }
 
 resource "google_storage_bucket_iam_binding" "reports_embargoed_reader" {
@@ -241,7 +253,7 @@ resource "google_cloudfunctions2_function" "runner_build_image" {
   location = var.region
 
   build_config {
-    runtime     = "go123"
+    runtime     = "go127"
     entry_point = "RunnerBuildImage"
     source {
       storage_source {
@@ -263,14 +275,40 @@ resource "google_cloudfunctions2_function" "runner_build_image" {
   ]
 }
 
-// Called by Github App webhook, launches runner if necessary.
-resource "google_cloudfunctions2_function" "runner_launch" {
-  name     = "runner-launch"
+// Retry queue for launching runner VMs asynchronously.
+resource "google_cloud_tasks_queue" "runner_launch" {
+  name     = "runner-launch-queue"
+  location = var.region
+  project  = var.project_id
+
+  rate_limits {
+    max_dispatches_per_second = 5
+    max_concurrent_dispatches = 20
+  }
+
+  retry_config {
+    max_attempts       = -1
+    max_retry_duration = "86400s" # 24h, matching GitHub Actions queued job timeout
+    min_backoff        = "30s"
+    max_backoff        = "600s"
+    max_doublings      = 5
+  }
+
+  stackdriver_logging_config {
+    sampling_ratio = 1.0
+  }
+
+  depends_on = [google_project_service.enabled_apis]
+}
+
+// Called by Cloud Tasks to register a JIT runner and launch a GCE VM.
+resource "google_cloudfunctions2_function" "runner_launch_worker" {
+  name     = "runner-launch-worker"
   location = var.region
 
   build_config {
-    runtime     = "go123"
-    entry_point = "RunnerLaunch"
+    runtime     = "go127"
+    entry_point = "RunnerLaunchWorker"
     source {
       storage_source {
         bucket = google_storage_bucket.cf_upload_bucket.name
@@ -286,21 +324,12 @@ resource "google_cloudfunctions2_function" "runner_launch" {
     timeout_seconds       = 300
 
     secret_volumes {
-      mount_path = "/etc/secrets/${google_secret_manager_secret.github_webhook.secret_id}"
-      project_id = var.project_id
-      secret     = google_secret_manager_secret.github_webhook.secret_id
-      versions {
-        version = "latest"
-        path = "latest"
-      }
-    }
-    secret_volumes {
       mount_path = "/etc/secrets/${google_secret_manager_secret.github_private_key.secret_id}"
       project_id = var.project_id
       secret     = google_secret_manager_secret.github_private_key.secret_id
       versions {
         version = "latest"
-        path = "latest"
+        path    = "latest"
       }
     }
   }
@@ -310,13 +339,61 @@ resource "google_cloudfunctions2_function" "runner_launch" {
   ]
 }
 
+// Called by Github App webhook; validates payload and enqueues a launch task.
+resource "google_cloudfunctions2_function" "runner_launch" {
+  name     = "runner-launch"
+  location = var.region
+
+  build_config {
+    runtime     = "go127"
+    entry_point = "RunnerLaunch"
+    source {
+      storage_source {
+        bucket = google_storage_bucket.cf_upload_bucket.name
+        object = google_storage_bucket_object.cf_upload_object.name
+      }
+    }
+  }
+
+  service_config {
+    available_memory      = "256M"
+    service_account_email = google_service_account.webhook_receiver.email
+    environment_variables = merge(local.cf_env_vars, {
+      RUNNER_LAUNCH_QUEUE                     = google_cloud_tasks_queue.runner_launch.name
+      RUNNER_WORKER_URL                       = google_cloudfunctions2_function.runner_launch_worker.service_config[0].uri
+      RUNNER_WORKER_SA                        = google_service_account.vm_creator.email
+      RUNNER_WORKER_DISPATCH_DEADLINE_SECONDS = tostring(google_cloudfunctions2_function.runner_launch_worker.service_config[0].timeout_seconds + 30)
+    })
+    timeout_seconds = 60
+
+    secret_volumes {
+      mount_path = "/etc/secrets/${google_secret_manager_secret.github_webhook.secret_id}"
+      project_id = var.project_id
+      secret     = google_secret_manager_secret.github_webhook.secret_id
+      versions {
+        version = "latest"
+        path    = "latest"
+      }
+    }
+  }
+  depends_on = [
+    google_project_service.enabled_apis,
+    google_project_iam_binding.project_artifactregister_reader,
+    google_secret_manager_secret_iam_binding.github_webhook,
+    google_service_account_iam_member.webhook_receiver_as_vm_creator,
+    google_cloud_tasks_queue_iam_binding.runner_launch_enqueuer,
+    google_cloudfunctions2_function_iam_binding.runner_launch_worker_invoker,
+    google_cloud_run_service_iam_binding.runner_launch_worker_invoker,
+  ]
+}
+
 // Deletes any stopped or stuck vms.
 resource "google_cloudfunctions2_function" "runner_cleanup" {
   name     = "runner-cleanup"
   location = var.region
 
   build_config {
-    runtime     = "go123"
+    runtime     = "go127"
     entry_point = "RunnerCleanup"
     source {
       storage_source {
@@ -433,6 +510,7 @@ resource "google_project_iam_binding" "project_artifactregister_reader" {
   members = [
     "serviceAccount:${google_service_account.vm_creator.email}",
     "serviceAccount:${google_service_account.vm_maintenance_scheduler.email}",
+    "serviceAccount:${google_service_account.webhook_receiver.email}",
   ]
 }
 resource "google_project_iam_binding" "project_compute_instanceadmin" {
@@ -446,7 +524,10 @@ resource "google_secret_manager_secret_iam_binding" "github_webhook" {
   secret_id = google_secret_manager_secret.github_webhook.secret_id
   role      = "roles/secretmanager.secretAccessor"
   members = [
+    # Keep vm_creator during rollout so existing runner-launch revisions don't
+    # lose webhook secret access before traffic shifts to webhook_receiver.
     "serviceAccount:${google_service_account.vm_creator.email}",
+    "serviceAccount:${google_service_account.webhook_receiver.email}",
   ]
 }
 resource "google_secret_manager_secret_iam_binding" "github_private_key" {
@@ -479,6 +560,40 @@ resource "google_service_account_iam_member" "vm_creator_as_reporter" {
   service_account_id = google_service_account.reporter.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.vm_creator.email}"
+}
+
+resource "google_service_account_iam_member" "webhook_receiver_as_vm_creator" {
+  service_account_id = google_service_account.vm_creator.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.webhook_receiver.email}"
+}
+
+resource "google_cloud_tasks_queue_iam_binding" "runner_launch_enqueuer" {
+  project  = var.project_id
+  location = google_cloud_tasks_queue.runner_launch.location
+  name     = google_cloud_tasks_queue.runner_launch.name
+  role     = "roles/cloudtasks.enqueuer"
+  members = [
+    "serviceAccount:${google_service_account.webhook_receiver.email}",
+  ]
+}
+
+resource "google_cloudfunctions2_function_iam_binding" "runner_launch_worker_invoker" {
+  location       = google_cloudfunctions2_function.runner_launch_worker.location
+  cloud_function = google_cloudfunctions2_function.runner_launch_worker.name
+  role           = "roles/cloudfunctions.invoker"
+  members = [
+    "serviceAccount:${google_service_account.vm_creator.email}",
+  ]
+}
+
+resource "google_cloud_run_service_iam_binding" "runner_launch_worker_invoker" {
+  location = google_cloudfunctions2_function.runner_launch_worker.location
+  service  = google_cloudfunctions2_function.runner_launch_worker.name
+  role     = "roles/run.invoker"
+  members = [
+    "serviceAccount:${google_service_account.vm_creator.email}",
+  ]
 }
 
 resource "google_cloudfunctions2_function_iam_binding" "runner_cleanup_invoker" {
