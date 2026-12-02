@@ -171,16 +171,21 @@ if {$FAST_I3C} {
   puts $xdc_fd "set_max_delay -datapath_only -from \[get_clocks {clk_pl_1}\] -to \[get_clocks {clk_pl_0}\] $i3c_period_ns"
 }
 # The ULPI PHY domain (ulpi_clk, BUFGCE_DIV of clk_pl_1 inside the wrapper) is
-# bridged to/from core_clk (clk_pl_0) exclusively through synchronizers
-# (axil_cdc_bridge toggle handshakes, xpm_cdc_async_rst, 2-FF sideband syncs,
-# and usb_pie's own usb_synchronizer), so the two clocks are declared
-# asynchronous. The generated clock is auto-derived by Vivado from the BUFGCE_DIV.
+# bridged to/from core_clk (clk_pl_0) through synchronizers (axil_cdc_bridge
+# toggle handshakes, xpm_cdc_async_rst, 2-FF sideband syncs, and usb_pie's
+# usb_synchronizer bundled-data and async-FIFO crossings). Limit datapath delay
+# between the two unrelated clocks to one ULPI clock period rather than cutting
+# timing completely with set_clock_groups -asynchronous, so bundled-data and
+# Gray-pointer skew remain bounded.
 # Written to a separate, implementation-only XDC: the packaged IP is synthesized
 # out-of-context, so the BUFGCE_DIV pin only exists in the implementation netlist.
 if {$ULPI_CLK_DIV > 0} {
+  set ulpi_period_ns [format %.3f [expr {1000.0 / $ULPI_CLK_MHZ}]]
   set ulpi_xdc_fd [ open $outputDir/ulpi_clk_constraints.xdc w ]
   puts $ulpi_xdc_fd {set ulpi_clk_pin [get_pins -hierarchical -filter {NAME =~ */cptra_wrapper/gen_ulpi_clk_div.u_ulpi_clk_div/O}]}
-  puts $ulpi_xdc_fd {set_clock_groups -asynchronous -group [get_clocks -of_objects $ulpi_clk_pin] -group [get_clocks {clk_pl_0}]}
+  puts $ulpi_xdc_fd {set ulpi_clk [get_clocks -of_objects $ulpi_clk_pin]}
+  puts $ulpi_xdc_fd "set_max_delay -datapath_only -from \$ulpi_clk -to \[get_clocks {clk_pl_0}\] $ulpi_period_ns"
+  puts $ulpi_xdc_fd "set_max_delay -datapath_only -from \[get_clocks {clk_pl_0}\] -to \$ulpi_clk $ulpi_period_ns"
   if {$ULPI_HOST_PBLOCK ne ""} {
     puts $ulpi_xdc_fd "create_pblock pblock_ulpi_host"
     puts $ulpi_xdc_fd {add_cells_to_pblock [get_pblocks pblock_ulpi_host] [get_cells -hierarchical -filter {NAME =~ */cptra_wrapper/u_ulpi_host}]}
