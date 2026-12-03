@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path"
 	"sort"
+	"strings"
 	"time"
 
 	compute "cloud.google.com/go/compute/apiv1"
@@ -17,64 +19,78 @@ import (
 
 const maxVmDuration = 61 * time.Hour
 
+func zoneNameFromScope(scope string, instanceZone string) string {
+	if instanceZone != "" {
+		return path.Base(instanceZone)
+	}
+	return strings.TrimPrefix(scope, "zones/")
+}
+
 func cleanupInstances(ctx context.Context) error {
 	instanceSvc, err := compute.NewInstancesRESTClient(ctx)
 	if err != nil {
 		return err
 	}
+	defer instanceSvc.Close()
+
 	log.Printf("Cleanup Instances\n")
-	instances := instanceSvc.List(ctx, &computepb.ListInstancesRequest{
-		Zone:    gcpZone,
-		Project: gcpProject,
-		Filter:  proto.String("labels.gce-github-runner:* OR name=github-runner-image-builder"),
+	pairs := instanceSvc.AggregatedList(ctx, &computepb.AggregatedListInstancesRequest{
+		Project:              gcpProject,
+		Filter:               proto.String("labels.gce-github-runner:* OR name=github-runner-image-builder"),
+		ReturnPartialSuccess: proto.Bool(true),
 	})
 	for {
-		instance, err := instances.Next()
+		pair, err := pairs.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
 			return err
 		}
-		creationTime, err := time.Parse(time.RFC3339, instance.GetCreationTimestamp())
-		if err != nil {
-			log.Printf("Error parsing vm creation time: %v", err)
-			continue
-		}
-		_, is_runner := instance.Labels["gce-github-runner"]
-		if !is_runner && instance.GetName() != "github-runner-image-builder" {
-			log.Printf("filter returned an unexpected instance: %v", instance.GetName())
-			continue
-		}
-		instanceTooOld := creationTime.Add(maxVmDuration).Before(time.Now())
+		for _, instance := range pair.Value.GetInstances() {
+			zone := zoneNameFromScope(pair.Key, instance.GetZone())
+			creationTime, err := time.Parse(time.RFC3339, instance.GetCreationTimestamp())
+			if err != nil {
+				log.Printf("Error parsing vm creation time for %v (zone=%v): %v", instance.GetName(), zone, err)
+				continue
+			}
+			_, is_runner := instance.Labels["gce-github-runner"]
+			if !is_runner && instance.GetName() != "github-runner-image-builder" {
+				log.Printf("filter returned an unexpected instance: %v (zone=%v)", instance.GetName(), zone)
+				continue
+			}
+			instanceTooOld := creationTime.Add(maxVmDuration).Before(time.Now())
 
-		shouldDelete := instanceTooOld || (is_runner && instance.GetStatus() == "TERMINATED")
-		if shouldDelete {
-			// Try to get guest attributes for better telemetry before deleting
-			state := "UNKNOWN"
-			if is_runner {
-				attr, err := instanceSvc.GetGuestAttributes(ctx, &computepb.GetGuestAttributesInstanceRequest{
-					Project:   gcpProject,
-					Zone:      gcpZone,
-					Instance:  instance.GetName(),
-					QueryPath: proto.String("caliptra-github-ci/"),
-				})
-				if err == nil {
-					items := attr.GetQueryValue().GetItems()
-					runnerState := findItem(items, "runner-state")
-					runnerError := findItem(items, "runner-error")
-					state = fmt.Sprintf("runner-state=%v, runner-error=%v", runnerState, runnerError)
-				} else {
-					state = fmt.Sprintf("attributes-unavailable: %v", err)
+			shouldDelete := instanceTooOld || (is_runner && instance.GetStatus() == "TERMINATED")
+			if shouldDelete {
+				// Try to get guest attributes for better telemetry before deleting
+				state := "UNKNOWN"
+				if is_runner {
+					attr, err := instanceSvc.GetGuestAttributes(ctx, &computepb.GetGuestAttributesInstanceRequest{
+						Project:   gcpProject,
+						Zone:      zone,
+						Instance:  instance.GetName(),
+						QueryPath: proto.String("caliptra-github-ci/"),
+					})
+					if err == nil {
+						items := attr.GetQueryValue().GetItems()
+						runnerState := findItem(items, "runner-state")
+						runnerError := findItem(items, "runner-error")
+						state = fmt.Sprintf("runner-state=%v, runner-error=%v", runnerState, runnerError)
+					} else {
+						state = fmt.Sprintf("attributes-unavailable: %v", err)
+					}
+				}
+
+				log.Printf("Deleting instance %v (zone=%v, status=%v, tooOld=%v, %v)", instance.GetName(), zone, instance.GetStatus(), instanceTooOld, state)
+				if _, err := instanceSvc.Delete(ctx, &computepb.DeleteInstanceRequest{
+					Zone:     zone,
+					Project:  gcpProject,
+					Instance: instance.GetName(),
+				}); err != nil {
+					log.Printf("Failed to initiate delete for instance %v (zone=%v): %v", instance.GetName(), zone, err)
 				}
 			}
-
-			log.Printf("Deleting instance %v (status=%v, tooOld=%v, %v)", instance.GetName(), instance.GetStatus(), instanceTooOld, state)
-			instanceSvc.Delete(ctx, &computepb.DeleteInstanceRequest{
-				Zone:     gcpZone,
-				Project:  gcpProject,
-				Instance: instance.GetName(),
-			})
 		}
 	}
 	return nil
@@ -85,6 +101,8 @@ func cleanupImages(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer imageSvc.Close()
+
 	log.Printf("Cleanup Images\n")
 	iter := imageSvc.List(ctx, &computepb.ListImagesRequest{
 		Project: gcpProject,

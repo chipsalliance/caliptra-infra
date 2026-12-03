@@ -137,10 +137,23 @@ need to manually create the first one.
 
 * Visit https://console.cloud.corp.google.com/functions/list?project=YOUR_PROJECT
 
-* Click on the function name you're interested in. Usually runner-launch (called
-  by the GitHub webhook) or runner-build-image (scheduled or ran manually).
+* Click on the function name you're interested in:
+  * `runner-launch`: called by the GitHub webhook; validates the payload and enqueues a Cloud Task.
+  * `runner-launch-worker`: invoked by Cloud Tasks; registers the JIT runner and creates/starts the GCE VM (retries automatically on stockout/quota/transient errors).
+  * `runner-cleanup`: scheduled every 10 minutes; logs guest-attribute telemetry (`runner-state`, `runner-error`) when deleting terminated/old VMs.
+  * `runner-build-image`: scheduled or run manually; writes serial output for image-builder VMs.
 
-* Visit the logs tab, which will included details information about what the
-  function is doing. The runner-build-image task will write the serial output
-  for any VM it launches there, which is useful for debugging problems with the
-  installation scripts.
+* Visit the logs tab, which will include detailed information about what the
+  function is doing.
+
+* To inspect pending or retrying launch tasks in Cloud Tasks:
+
+```
+gcloud --project YOUR_PROJECT tasks list --queue=runner-launch-queue --location=us-central1
+```
+
+* Note on manual webhook redelivery: Cloud Tasks reserves deterministic task names
+  per job ID for up to 24 hours after a task finishes, so redelivering a `queued`
+  webhook from the GitHub App UI within that window is treated as a duplicate no-op.
+  To manually launch a replacement runner for a stuck job, use `rtool launch`
+  instead.

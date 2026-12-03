@@ -71,10 +71,18 @@ A GitHub App has been installed in the chipsalliance org with privileges for the
 repos. It monitors GitHub for the [workflow_job
 queued](https://docs.github.com/en/webhooks-and-events/webhooks/webhook-events-and-payloads?actionType=queued#workflow_job)
 event. The event webhook invokes the "runner-launch" cloud function, which
-uses its App credentials to retrieve
+validates the webhook and enqueues a job task into a Cloud Tasks retry queue
+(`runner-launch-queue`). Cloud Tasks dispatches tasks to the private
+"runner-launch-worker" cloud function, which uses its App credentials to retrieve
 [just-in-time](https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2022-11-28#create-configuration-for-a-just-in-time-runner-for-an-organization)
-credentials for a single-use runner. The "runner-launch" cloud function launches
-a github-runner VM and gives it the single-use jit credentials. After the VM boots,
+credentials for a single-use runner and launches a github-runner VM with those
+credentials (falling back across other available zones in the region on GCE
+zonal stockouts for VMs without zonal FPGA disks). If VM creation still fails
+transiently (for example, due to regional CPU quota limits or full-region
+stockouts), Cloud Tasks automatically retries with exponential backoff
+(up to 24 hours), deregistering the unused JIT runner on each failed attempt
+and dropping the task on retry if the job was cancelled before any runner
+picked it up. After the VM boots,
 it execs the [github actions-runner](https://github.com/actions/runner/releases), which proceeds to retrieve a job from GitHub
 with the specified runs-on label and execute it. Once the job finishes, it shuts
 down the VM, which is eventually deleted by the "runner-cleanup" cloud function.

@@ -41,7 +41,7 @@ func BuildImage(ctx context.Context) error {
 	}
 	defer imagesClient.Close()
 
-	disks := singleDisk(baseImage, 16)
+	disks := singleDisk(baseImage, 16, gcpZone)
 
 	err = createInstanceAndStart(ctx, instances, &computepb.InsertInstanceRequest{
 		Project: gcpProject,
@@ -62,7 +62,7 @@ func BuildImage(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer instanceDelete(ctx, instances, imageBuilderInstanceName)
+	defer instanceDelete(ctx, instances, gcpZone, imageBuilderInstanceName)
 
 	serial := serialCollector{}
 	var state *computepb.Instance

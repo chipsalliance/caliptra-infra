@@ -27,7 +27,7 @@
             version = "0.1.0";
             src = ./.;
             proxyVendor = true;
-            vendorHash = "sha256-J/WUpXDgugv3v7m/VGlHrW9J1IxuaWB6TQ7v2Us8or0=";
+            vendorHash = "sha256-MSnkfG9I6y4u/dqtaEYlwNFvnpzowt85EX3GtwksN60=";
             # function.go reads these at package init and panics if they are
             # unset, which would abort `go test` in the check phase.
             preCheck = ''
