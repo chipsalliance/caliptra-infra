@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 # Please keep alphabetized within a group.
 {
   googler_keys = [

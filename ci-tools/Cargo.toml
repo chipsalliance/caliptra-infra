@@ -9,6 +9,7 @@ members = [
   "fpga-boss",
   "test-matrix",
   "test-printer",
+  "file-header-fix",
 ]
 
 [workspace.dependencies]

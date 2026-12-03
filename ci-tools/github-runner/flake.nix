@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 {
   description = "A tool for working with the Caliptra GitHub CI";
 

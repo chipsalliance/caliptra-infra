@@ -1,0 +1,44 @@
+# Licensed under the Apache-2.0 license
+
+name: File header check
+
+on:
+  push:
+    branches: ["main"]
+
+  pull_request:
+    branches: ["main"]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check file headers
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # Installs the toolchain pinned in ci-tools/rust-toolchain.toml
+      - name: Install Rust toolchain
+        working-directory: ci-tools
+        run: |
+          rustup toolchain install --profile minimal
+          rustc --version
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ci-tools
+
+      - name: Check file headers
+        run: ci-tools/file-header-fix.sh --check

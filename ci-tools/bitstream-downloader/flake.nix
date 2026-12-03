@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 {
   description = "Nix flake for caliptra-bitstream-downloader";
 
