@@ -1,5 +1,10 @@
 // Licensed under the Apache-2.0 license
 
+//! Library to check and fix license headers.
+//!
+//! See [REQUIRED_TEXT] and [EXTENSIONS] for predefined license header
+//! and supported extensions.
+
 use std::{
     fs::File,
     io::{BufRead, BufReader, Error},
@@ -7,27 +12,30 @@ use std::{
 };
 
 use anyhow::{anyhow, Result};
-use clap::Parser;
 use git2::Repository;
 
-const REQUIRED_TEXT: &str = "Licensed under the Apache-2.0 license";
-const EXTENSIONS: &[&str] = &[
+/// Predefined license header
+pub const REQUIRED_TEXT: &str = "Licensed under the Apache-2.0 license";
+/// Supported extensions
+pub const EXTENSIONS: &[&str] = &[
     "rs", "h", "c", "cpp", "cc", "toml", "sh", "py", "ld", "go", "nix",
 ];
 
-/// Caliptra tooling to check and apply file headers
-#[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
-struct Args {
-    /// Only check files (don't fix headers)
-    #[arg(short, long)]
-    check: bool,
-    /// Don't use git to ignore files ignored by git
-    #[arg(long)]
-    no_vcs: bool,
-    /// Path to ignore (allowed multiple times)
-    #[arg(short, long)]
-    ignore: Vec<PathBuf>,
+/// Return a vector of all submodule paths (absolute)
+///
+/// Uses to collect all submodule paths and constructs
+/// absolute paths for them.
+///
+/// _Note:_ Paths might not exist. Use `canonicalize()` to check
+/// for their existence.
+pub fn submodule_paths(repo: &Repository) -> Result<Vec<PathBuf>> {
+    let work_dir = repo.workdir().ok_or(anyhow!(
+        "Could not get git working directory (bare repository?)"
+    ))?;
+    repo.submodules()?
+        .iter()
+        .map(|s| Ok(work_dir.join(s.path())))
+        .collect()
 }
 
 fn add_path(path: &Path) -> impl Fn(Error) -> Error + Copy + '_ {
@@ -48,12 +56,14 @@ fn check_file_contents(path: &Path, contents: impl BufRead) -> Result<(), Error>
     )))
 }
 
-fn check_file(path: &Path) -> Result<(), Error> {
+/// Check the predefined license header to a file under `path`.
+pub fn check_file(path: &Path) -> Result<(), Error> {
     let wrap_err = add_path(path);
     check_file_contents(path, BufReader::new(File::open(path).map_err(wrap_err)?))
 }
 
-fn fix_file(path: &Path) -> Result<(), Error> {
+/// Add the predefined license header to a file under `path`.
+pub fn fix_file(path: &Path) -> Result<(), Error> {
     let wrap_err = add_path(path);
 
     let mut contents = Vec::from(match path.extension().and_then(|s| s.to_str()) {
@@ -75,25 +85,21 @@ fn fix_file(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Return a vector of all submodule paths (absolute)
-fn submodule_paths(repo: &Repository) -> Result<Vec<PathBuf>> {
-    let work_dir = repo.workdir().ok_or(anyhow!(
-        "Could not get git working directory (bare repository?)"
-    ))?;
-    repo.submodules()?
-        .iter()
-        .map(|s| Ok(work_dir.join(s.path())))
-        .collect()
-}
-
-/// Find files to check / fix
+/// Find files to check / fix.
+///
+/// [libgit2](https://docs.rs/git2) can be used to exclude files that Git would
+/// also ignore (`.gitignore` and `.git/info/exclude`).
+///
+/// This function calls itself recursively.
+/// Make sure that all paths to `ignore` are absolute canonical paths.
+/// Git submodule folders are not ignored if not included in the `ignore` list.
 ///
 /// # Arguments:
 /// - `dir`: path to start from
 /// - `result`: Vec to store paths to selected files
 /// - `repo`: Git repository (to ignore paths also ignored by git)
 /// - `ignore`: Additional (canonical) paths to ignore
-fn find_files(
+pub fn find_files(
     dir: &Path,
     result: &mut Vec<PathBuf>,
     repo: Option<&Repository>,
@@ -127,56 +133,6 @@ fn find_files(
                 result.push(file_path.into());
             }
         }
-    }
-    Ok(())
-}
-
-fn main() -> Result<()> {
-    let args = Args::parse();
-    let pwd = Path::new(".");
-
-    let repo = if !args.no_vcs {
-        let repo = match Repository::discover(pwd) {
-            Ok(r) => r,
-            Err(e) => {
-                println!("Failed to discover git repository: {e}");
-                std::process::exit(1);
-            }
-        };
-        Some(repo)
-    } else {
-        None
-    };
-
-    let mut ignore = if let Some(r) = &repo {
-        submodule_paths(r)?
-    } else {
-        Vec::new()
-    };
-    ignore.extend_from_slice(&args.ignore);
-
-    // Filter all elements on our ignore list for those
-    // that are actually present and canonicalize the path.
-    let ignore: Vec<PathBuf> = ignore
-        .iter()
-        .filter_map(|p| p.canonicalize().ok())
-        .collect();
-
-    let mut files = Vec::new();
-    find_files(pwd, &mut files, repo.as_ref(), &ignore).unwrap();
-    files.sort();
-    let mut failed = false;
-    for file in files.iter() {
-        if !args.check && check_file(file).is_err() {
-            fix_file(file).unwrap();
-        }
-        if let Err(e) = check_file(file) {
-            println!("{e}");
-            failed = true;
-        }
-    }
-    if failed {
-        std::process::exit(2);
     }
     Ok(())
 }
