@@ -3069,7 +3069,6 @@ caliptra_ss_top #(
     .cptra_ss_usb_ulpi_dir_i(ulpi_dir),
     .cptra_ss_usb_ulpi_stp_o(ulpi_stp),
     .cptra_ss_usb_ulpi_nxt_i(ulpi_nxt),
-    .cptra_ss_usb_ulpi_ddr_sel_i(1'b0),
     .cptra_ss_usb_USB_VBus_i(1'b1),
     .cptra_ss_usb_async_disable_i(1'b0),
     .cptra_ss_usb_frametoggle_o(),
