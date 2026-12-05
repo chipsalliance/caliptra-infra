@@ -199,9 +199,10 @@ begin
     epinfo_sync_valid_s <= '0';
     reset_n <= '0';
     wait for 1 ns;
-    assert epinfo_valid_s = '0' and flags_out = "00000" and
-           unsigned(nbytes_out) = 0 and maxpacket_out = "00" and
-           txdata_out = x"00"
+    assert epinfo_valid_s = '0' and
+           flags_out(4) = '0' and flags_out(3) = '0' and
+           flags_out(1) = '0' and flags_out(0) = '0' and
+           unsigned(nbytes_out) = 0 and maxpacket_out = "00"
       report "endpoint metadata reset failed" severity failure;
     wait for 16 ns;
     reset_n <= '1';

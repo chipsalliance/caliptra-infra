@@ -136,11 +136,11 @@
       },
       "locked": {
         "dir": "ci-tools/github-runner",
-        "lastModified": 1796233805,
-        "narHash": "sha256-NfJnltxZjlPGujimzUNXSYyL2DJs8EYfPTj1te55ZDw=",
+        "lastModified": 1790116808,
+        "narHash": "sha256-FM/Tvkl+jkbLk4Zz/JBcwprubR6pBU0olORG7uvXYiI=",
         "owner": "chipsalliance",
         "repo": "caliptra-infra",
-        "rev": "3d91f5740c771a273ae8fe18724907897f10c8cc",
+        "rev": "328eb20bed69b3409a62edd45d6dc4c0e26d24c4",
         "type": "github"
       },
       "original": {
