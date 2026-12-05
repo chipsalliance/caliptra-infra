@@ -29,8 +29,8 @@ set SEGMENTED_WRITE_NCR FALSE
 # ULPI_CLK_DIV=0 keeps the ULPI domain synchronous to core_clk (original image;
 # combine with USB_SIM_CHIRP_TIMERS=1).
 # Default 2 (60 MHz): exact ULPI 1.1 PHY clock rate from 120 MHz i3c_clk / 2,
-# paired with USB_SIM_CHIRP_TIMERS=0 and the 60 MHz timing/CDC VHDL patches in
-# create_caliptra_package.tcl (USB_ULPI_SYNC_STP).
+# paired with USB_SIM_CHIRP_TIMERS=0 and the minimal usb2#105 Bug 2 patch
+# (src/usb_pie_bug2_fix.patch) in create_caliptra_package.tcl.
 set ULPI_CLK_DIV 2
 set USB_SIM_CHIRP_TIMERS 0
 # Clock regions the in-fabric ULPI host is pinned to (next to usb_pie, which
