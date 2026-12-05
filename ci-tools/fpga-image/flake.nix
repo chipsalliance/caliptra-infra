@@ -155,6 +155,7 @@
           boot-bin-core = bootFirmware.bootBinCore;
           boot-bin-subsystem = bootFirmware.bootBinSubsystem;
           linux-xlnx = kernelBundle.linuxXlnx;
+          caliptra-fpga-hcd = kernelBundle.caliptraFpgaHcd;
           zcu104-system-boot = zcu104Boot.systemBootTarball;
           zcu104-kernel-modules = zcu104Boot.kernelModules;
           fpga-healthd = import ./nix/healthd.nix {

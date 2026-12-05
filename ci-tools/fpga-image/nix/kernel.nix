@@ -128,7 +128,38 @@ let
     } ''
       mkimage -c none -A arm64 -T script -d ${bootCmd} $out
     '';
+  caliptraFpgaHcd = pkgs.stdenv.mkDerivation {
+    pname = "caliptra-fpga-hcd";
+    version = "0.1.0-${linuxXlnxVersion}";
+
+    src = ../caliptra_fpga_hcd;
+
+    hardeningDisable = [
+      "pic"
+      "format"
+    ];
+
+    nativeBuildInputs = linuxXlnx.moduleBuildDependencies;
+
+    makeFlags = linuxXlnx.commonMakeFlags ++ [
+      "KDIR=${linuxXlnx.dev}/lib/modules/${linuxXlnx.modDirVersion}/build"
+      "INSTALL_MOD_PATH=$(out)"
+    ];
+
+    buildFlags = [ "modules" ];
+    installTargets = [ "modules_install" ];
+
+    postBuild = ''
+      make $makeFlags test
+      rm -f tests/test_cfhcd
+    '';
+
+    meta = {
+      description = "Linux USB 2.0 Host Controller Driver for Caliptra FPGA in-fabric ULPI host";
+      platforms = [ "aarch64-linux" ];
+    };
+  };
 in
 {
-  inherit linuxXlnx mkBootScr;
+  inherit linuxXlnx mkBootScr caliptraFpgaHcd;
 }
