@@ -58,8 +58,8 @@ fn test_check_only_failure() {
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(std::str::from_utf8(&out.stdout), Ok(
-        "File \"./foo.rs\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines\n\
-         File \"./scripts/foo.sh\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines\n"));
+        "File \"foo.rs\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines\n\
+         File \"scripts/foo.sh\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines\n"));
 
     // Make sure it didn't rewrite
     assert_eq!(tmp_dir.read("foo.rs"), "#![no_std]\n");

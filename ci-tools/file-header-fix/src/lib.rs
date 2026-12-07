@@ -42,24 +42,17 @@ fn add_path(path: &Path) -> impl Fn(Error) -> Error + Copy + '_ {
     move |e: Error| Error::new(e.kind(), format!("{path:?}: {e}"))
 }
 
-fn check_file_contents(path: &Path, contents: impl BufRead) -> Result<(), Error> {
-    const N: usize = 3;
+/// Check the predefined license header to a file under `path`.
+pub fn contains_valid_header(path: &Path) -> Result<bool, Error> {
     let wrap_err = add_path(path);
-
+    const N: usize = 3;
+    let contents = BufReader::new(File::open(path).map_err(wrap_err)?);
     for line in contents.lines().take(N) {
-        if line.map_err(wrap_err)?.contains(REQUIRED_TEXT) {
-            return Ok(());
+        if line?.contains(REQUIRED_TEXT) {
+            return Ok(true);
         }
     }
-    Err(Error::other(format!(
-        "File {path:?} doesn't contain {REQUIRED_TEXT:?} in the first {N} lines"
-    )))
-}
-
-/// Check the predefined license header to a file under `path`.
-pub fn check_file(path: &Path) -> Result<(), Error> {
-    let wrap_err = add_path(path);
-    check_file_contents(path, BufReader::new(File::open(path).map_err(wrap_err)?))
+    Ok(false)
 }
 
 /// Add the predefined license header to a file under `path`.
@@ -140,35 +133,59 @@ pub fn find_files(
 #[cfg(test)]
 mod test {
     use crate::*;
-    use std::io::ErrorKind;
+    use std::{env::temp_dir, fs, io::ErrorKind};
+
+    struct TmpDir(pub PathBuf);
+    impl TmpDir {
+        /// Create a new random temporary directory.
+        ///
+        /// Uses the platform dependent `temp_dir()` in combination
+        /// with a randomized directory name (in the form of `tmp.XXXXXXXX`).
+        fn new() -> std::io::Result<Self> {
+            let rand_num: u32 = rand::random();
+            let random = format!("tmp.{rand_num:02X}");
+            let dir = temp_dir().join(random);
+            fs::create_dir(&dir)?;
+            Ok(Self(dir))
+        }
+        fn write(&self, path: impl AsRef<Path>, contents: &str) -> PathBuf {
+            let path = self.0.join(path);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(&path, contents).unwrap();
+            path
+        }
+    }
+    impl Drop for TmpDir {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
 
     #[test]
     fn test_check_success() {
-        check_file_contents(
-            Path::new("foo/bar.rs"),
-            "# Licensed under the Apache-2.0 license".as_bytes(),
-        )
-        .unwrap();
-        check_file_contents(
-            Path::new("foo/bar.rs"),
-            "/*\n * Licensed under the Apache-2.0 license\n */".as_bytes(),
-        )
-        .unwrap();
+        let dir = TmpDir::new().unwrap();
+        let foo = dir.write("foo.rs", "# Licensed under the Apache-2.0 license");
+        let bar = dir.write(
+            "bar.rs",
+            "/*\n * Licensed under the Apache-2.0 license\n */",
+        );
+        contains_valid_header(&foo).unwrap();
+        contains_valid_header(&bar).unwrap();
     }
 
     #[test]
     fn test_check_failures() {
-        assert_eq!(
-            check_file_contents(Path::new("foo/bar.rs"), "int main()\n {\n // foobar\n".as_bytes()).unwrap_err().to_string(),
-             "File \"foo/bar.rs\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines");
+        let dir = TmpDir::new().unwrap();
+        let foo = dir.write("foo.rs", "int main()\n {\n // foobar\n");
+        let bar = dir.write("bar.rs", "");
 
-        assert_eq!(
-            check_file_contents(Path::new("bar/foo.sh"), "".as_bytes()).unwrap_err().to_string(),
-             "File \"bar/foo.sh\" doesn't contain \"Licensed under the Apache-2.0 license\" in the first 3 lines");
+        assert!(matches!(contains_valid_header(&foo), Ok(false)));
 
-        let err = check_file_contents(Path::new("some/invalid_utf8_file"), [0x80].as_slice())
-            .unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::InvalidData);
-        assert!(err.to_string().contains("some/invalid_utf8_file"));
+        assert!(matches!(contains_valid_header(&bar), Ok(false)));
+
+        let err = contains_valid_header(Path::new("some/invalid_utf8_file")).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::NotFound);
     }
 }

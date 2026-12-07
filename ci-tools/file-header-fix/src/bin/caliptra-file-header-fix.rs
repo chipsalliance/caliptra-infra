@@ -1,12 +1,14 @@
 // Licensed under the Apache-2.0 license
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::Parser;
 use git2::Repository;
 
-use caliptra_file_header_fix::{check_file, find_files, fix_file, submodule_paths};
+use caliptra_file_header_fix::{
+    contains_valid_header, find_files, fix_file, submodule_paths, REQUIRED_TEXT,
+};
 
 /// Caliptra tooling to check and apply file headers
 #[derive(Parser, Debug)]
@@ -25,10 +27,10 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let pwd = Path::new(".");
+    let pwd = std::env::current_dir()?;
 
     let repo = if !args.no_vcs {
-        let repo = match Repository::discover(pwd) {
+        let repo = match Repository::discover(&pwd) {
             Ok(r) => r,
             Err(e) => {
                 println!("Failed to discover git repository: {e}");
@@ -55,15 +57,20 @@ fn main() -> Result<()> {
         .collect();
 
     let mut files = Vec::new();
-    find_files(pwd, &mut files, repo.as_ref(), &ignore).unwrap();
+    find_files(&pwd, &mut files, repo.as_ref(), &ignore).unwrap();
     files.sort();
     let mut failed = false;
     for file in files.iter() {
-        if !args.check && check_file(file).is_err() {
+        let valid_header = contains_valid_header(file)?;
+        if !args.check && !valid_header {
             fix_file(file).unwrap();
         }
-        if let Err(e) = check_file(file) {
-            println!("{e}");
+        if args.check && !valid_header {
+            let path = file.strip_prefix(&pwd)?;
+            println!(
+                "File \"{}\" doesn't contain \"{REQUIRED_TEXT}\" in the first 3 lines",
+                path.display()
+            );
             failed = true;
         }
     }
