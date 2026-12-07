@@ -19,7 +19,7 @@ let
 in
 {
   config = lib.mkMerge [
-    (fpga_service.mkVckCoreJob "caliptra-kir-vck-0" {
+    (fpga_service.mkVckSubsystemJob "caliptra-kir-vck-0" {
       ftdi = "1-1.3.1.3";
       sdwire = "1-1.3.1.4";
     })

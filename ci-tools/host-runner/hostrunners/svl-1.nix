@@ -27,11 +27,11 @@ in
       ftdi = "1-1.2.4";
       sdwire = "1-1.2.1.1";
     })
-    (fpga_service.mkVckCoreJob "caliptra-svl-vck-6" {
+    (fpga_service.mkVckSubsystemJob "caliptra-svl-vck-6" {
       ftdi = "1-1.2.1.2";
       sdwire = "1-1.2.1.3";
     })
-    (fpga_service.mkVckCoreJob "caliptra-svl-vck-7" {
+    (fpga_service.mkVckSubsystemJob "caliptra-svl-vck-7" {
       ftdi = "1-1.2.1.4";
       sdwire = "1-1.1";
     })

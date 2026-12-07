@@ -40,9 +40,12 @@ let
     '';
   };
 
-  # Device Tree (`system.dtb`) compiled from `nix/system.dts` + per-variant `generic-uio` DTS fragment
+  # Device Tree (`system.dtb`) compiled from `nix/system.dts` + the `generic-uio` DTS fragment.
+  #
+  # There is a single VCK-190 variant. `uio-subsystem.dtso` also serves Caliptra `core`
+  # runtime bitstreams: `/dev/uio0` maps 0-2 (`fpga_wrapper`, `caliptra`, `rom`) sit at the
+  # same indices and base addresses the `core` hardware model uses.
   uioOverlaySources = {
-    core = ./uio-core.dtso;
     subsystem = ./uio-subsystem.dtso;
   };
 
@@ -165,12 +168,12 @@ let
     '';
   };
 
-  # Default Vivado `.xsa` archives per variant (matching `.github/workflows/fpga-image.yml`)
+  # Default Vivado `.xsa` archive (matching `.github/workflows/fpga-image.yml`).
+  #
+  # Only the boot PDI, `plm.elf` and `psm_fw.elf` are taken from it. The boot PDI registers
+  # the base PL image that both `core` and `subsystem` runtime PDIs name as their parent, so
+  # this one `BOOT.BIN` loads either kind of runtime bitstream.
   defaultXsaSources = {
-    core = buildPkgs.fetchurl {
-      url = "https://storage.googleapis.com/caliptra-github-ci-bitstreams/v0/20251201/xsa_core2p0_5d069408.xsa";
-      sha256 = "e5cf1d375502dc9105becaa16c1c996a65ed1dcf153a688c7f098d51e66ba6ae";
-    };
     subsystem = buildPkgs.fetchurl {
       url = "https://storage.googleapis.com/caliptra-github-ci-bitstreams/v0/20251201/xsa_ss2p0_b9f8a767.xsa";
       sha256 = "8fade301b2d2d4864a8586b5fea2cf8a80a76102afc711a940f66d7df79e30b3";
@@ -231,8 +234,6 @@ in
     defaultXsaSources
     mkBootBin
     ;
-  systemDtbCore = mkSystemDtb "core";
   systemDtbSubsystem = mkSystemDtb "subsystem";
-  bootBinCore = mkBootBin { variant = "core"; };
   bootBinSubsystem = mkBootBin { variant = "subsystem"; };
 }

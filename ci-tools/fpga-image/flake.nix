@@ -57,14 +57,6 @@
     in
     {
       nixosConfigurations = {
-        vck190-core-ci = mkFpgaSystem {
-          variant = "core";
-          isDev = false;
-        };
-        vck190-core-dev = mkFpgaSystem {
-          variant = "core";
-          isDev = true;
-        };
         vck190-subsystem-ci = mkFpgaSystem {
           variant = "subsystem";
           isDev = false;
@@ -118,15 +110,8 @@
             isDev = false;
           };
 
-          # Caliptra 2.x (AMD/Xilinx Versal VCK-190)
-          vck190-core-ci = mkImage {
-            variant = "core";
-            isDev = false;
-          };
-          vck190-core-dev = mkImage {
-            variant = "core";
-            isDev = true;
-          };
+          # Caliptra 2.x (AMD/Xilinx Versal VCK-190). One image serves both Caliptra
+          # `core` and `subsystem` runtime bitstreams.
           vck190-subsystem-ci = mkImage {
             variant = "subsystem";
             isDev = false;
@@ -148,11 +133,9 @@
 
           # Standalone Versal & ZCU104 boot firmware and kernel derivations
           bootgen = bootFirmware.bootgen;
-          system-dtb-core = bootFirmware.systemDtbCore;
           system-dtb-subsystem = bootFirmware.systemDtbSubsystem;
           arm-trusted-firmware = bootFirmware.armTrustedFirmware;
           u-boot-xlnx = bootFirmware.uBootXlnx;
-          boot-bin-core = bootFirmware.bootBinCore;
           boot-bin-subsystem = bootFirmware.bootBinSubsystem;
           linux-xlnx = kernelBundle.linuxXlnx;
           zcu104-system-boot = zcu104Boot.systemBootTarball;
