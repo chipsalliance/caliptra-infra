@@ -32,7 +32,7 @@ rec {
     mkdir -p ci-images
     pushd ci-images
 
-    for VARIANT in "caliptra-fpga-image-core" "caliptra-fpga-image-subsystem" "caliptra-fpga-image-zcu104"; do
+    for VARIANT in "caliptra-fpga-image-subsystem" "caliptra-fpga-image-zcu104"; do
         ${rtool}/bin/rtool download_artifact 379559 40993215 fpga-image.yml "$VARIANT" main caliptra-infra > "$VARIANT.zip"
         ${pkgs.unzip}/bin/unzip -o "$VARIANT.zip"
         (mv "$VARIANT.img" "$VARIANT.img.old.$DATE_SUFFIX" || true)
@@ -50,7 +50,7 @@ rec {
     mkdir -p dev-images
     pushd dev-images
 
-    for VARIANT in "caliptra-fpga-image-core-dev" "caliptra-fpga-image-subsystem-dev" "caliptra-fpga-image-zcu104-dev"; do
+    for VARIANT in "caliptra-fpga-image-subsystem-dev" "caliptra-fpga-image-zcu104-dev"; do
         ${rtool}/bin/rtool download_artifact 379559 40993215 fpga-image.yml "$VARIANT" main caliptra-infra > "$VARIANT.zip"
         ${pkgs.unzip}/bin/unzip -o "$VARIANT.zip"
         (mv "$VARIANT.img" "$VARIANT.img.old.$DATE_SUFFIX" || true)

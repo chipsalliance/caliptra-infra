@@ -69,6 +69,10 @@ rec {
       sdwire = sdwire;
       inherit enableService;
     });
+  # All VCK-190 boards boot the one `subsystem` SD image, which runs both Caliptra `core`
+  # and `subsystem` runtime bitstreams. `vck190` is a legacy alias for the label the
+  # former core-only boards served; drop it once no caliptra-sw branch uses
+  # `runs-on: vck190` any more.
   mkVckSubsystemJob =
     name:
     {
@@ -76,23 +80,14 @@ rec {
       sdwire,
       enableService ? true,
     }:
-    (mkFpgaJob name "vck190-subsystem" "/home/${user}/ci-images/caliptra-fpga-image-subsystem.img" {
-      ftdi = ftdi;
-      sdwire = sdwire;
-      inherit enableService;
-    });
-  mkVckCoreJob =
-    name:
-    {
-      ftdi,
-      sdwire,
-      enableService ? true,
-    }:
-    (mkFpgaJob name "vck190" "/home/${user}/ci-images/caliptra-fpga-image-core.img" {
-      ftdi = ftdi;
-      sdwire = sdwire;
-      inherit enableService;
-    });
+    (mkFpgaJob name "vck190-subsystem,vck190"
+      "/home/${user}/ci-images/caliptra-fpga-image-subsystem.img"
+      {
+        ftdi = ftdi;
+        sdwire = sdwire;
+        inherit enableService;
+      }
+    );
   mkZcuJobDev =
     name:
     { ftdi, sdwire }:
@@ -118,18 +113,5 @@ rec {
         };
       in
       mkVckSubsystemJob name args
-    );
-  mkVckCoreDev =
-    name:
-    { ftdi, sdwire }:
-    (
-      let
-        args = {
-          ftdi = ftdi;
-          sdwire = sdwire;
-          enableService = false;
-        };
-      in
-      mkVckCoreJob name args
     );
 }

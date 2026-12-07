@@ -125,7 +125,7 @@ Host runners automatically pull the latest `ci` and `dev` FPGA SD card images fr
 
 For ZCU-104s (`zcu104.img` / `caliptra-fpga-image-zcu104.img`) this image does not contain a bitstream; the GitHub job is responsible for writing it.
 
-For VCK-190s (`caliptra-fpga-image-core.img` / `caliptra-fpga-image-subsystem.img`) this image includes the base boot PDI (`BOOT.BIN`) required at device boot.
+For VCK-190s (`caliptra-fpga-image-subsystem.img`, used for both Caliptra `core` and `subsystem` bitstreams) this image includes the base boot PDI (`BOOT.BIN`) required at device boot.
 
 
 # Connect an FPGA to the host runner
