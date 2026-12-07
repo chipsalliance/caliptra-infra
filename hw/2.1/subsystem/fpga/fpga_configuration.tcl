@@ -11,7 +11,15 @@ set BOARD VCK190
 set ITRNG TRUE
 set DEBUG FALSE
 set FAST_I3C TRUE
-set CORE_CLK_MHZ 18
+# Frequency of pl0_ref_clk from the PS. In a segmented build the boot PDI sets it, so it must match the
+# golden checkpoint. With PL_CORE_CLK_WIZ nothing in the PL uses it.
+set PS_PL0_CLK_MHZ 18
+# Frequency of core_clk. With PL_CORE_CLK_WIZ a Clocking Wizard in the PL makes it from pl1_ref_clk,
+# so a runtime PDI sets it. Without PL_CORE_CLK_WIZ core_clk is pl0_ref_clk at PS_PL0_CLK_MHZ.
+set CORE_CLK_MHZ 50
+set PL_CORE_CLK_WIZ TRUE
+# Placer directive. Explore also applies the congestion and pin density subdirectives.
+set PLACE_DIRECTIVE Default
 # Xilinx core requires 100 - 300MHz. Actual clock usually rounds down
 set I3C_CLK_MHZ 120
 # 1000 - 12500
@@ -31,6 +39,10 @@ if {[info exists VERSION] == 0} {
   set VERSION [exec git rev-parse --short HEAD]
 }
 
+if {!$PL_CORE_CLK_WIZ} {
+  set CORE_CLK_MHZ $PS_PL0_CLK_MHZ
+}
+
 # Create path variables
 set fpgaDir [file dirname [info script]]
 set outputDir $fpgaDir/$OUTPUT_DIR
@@ -48,6 +60,7 @@ puts "ITRNG: $ITRNG"
 puts "CG_EN: $CG_EN"
 puts "RTL_VERSION: $RTL_VERSION"
 puts "Using RTL directory $caliptrartlDir"
+puts "CORE_CLK_MHZ: $CORE_CLK_MHZ (PL_CORE_CLK_WIZ=$PL_CORE_CLK_WIZ, PS_PL0_CLK_MHZ=$PS_PL0_CLK_MHZ)"
 
 # Set Verilog defines for:
 #     Caliptra clock gating module
@@ -68,6 +81,7 @@ if {$I3C_OUTSIDE} {
   lappend VERILOG_OPTIONS I3C_OUTSIDE
 }
 lappend VERILOG_OPTIONS FPGA_VERSION=32'h$VERSION
+lappend VERILOG_OPTIONS CORE_CLK_HZ=[expr {int($CORE_CLK_MHZ * 1000000)}]
 lappend VERILOG_OPTIONS DIGITAL_IO_I3C
 lappend VERILOG_OPTIONS CALIPTRA_MODE_SUBSYSTEM
 # Set CALIPTRA to ABR knows it is being used in Caliptra
@@ -121,19 +135,29 @@ puts $xdc_fd {create_clock -period 5000.000 -name {mcu_jtag_clk} -waveform {0.00
 puts $xdc_fd {set_clock_groups -asynchronous -group [get_clocks {cal_jtag_clk}]}
 puts $xdc_fd {set_clock_groups -asynchronous -group [get_clocks {lcc_jtag_clk}]}
 puts $xdc_fd {set_clock_groups -asynchronous -group [get_clocks {mcu_jtag_clk}]}
-puts $xdc_fd {set_false_path -from [get_clocks {clk_pl_0}] -to [get_clocks {cal_jtag_clk}]}
-puts $xdc_fd {set_false_path -from [get_clocks {clk_pl_0}] -to [get_clocks {lcc_jtag_clk}]}
-puts $xdc_fd {set_false_path -from [get_clocks {clk_pl_0}] -to [get_clocks {mcu_jtag_clk}]}
-puts $xdc_fd {set_false_path -from [get_clocks {cal_jtag_clk}] -to [get_clocks {clk_pl_0}]}
-puts $xdc_fd {set_false_path -from [get_clocks {lcc_jtag_clk}] -to [get_clocks {clk_pl_0}]}
-puts $xdc_fd {set_false_path -from [get_clocks {mcu_jtag_clk}] -to [get_clocks {clk_pl_0}]}
 if {$FAST_I3C} {
-  # The core clock and the I3C clock are unrelated. Limit the paths between them to one I3C clock period.
+  # pl0_ref_clk and the I3C clock are unrelated. Limit the paths between them to one I3C clock period.
   set i3c_period_ns [format %.3f [expr {1000.0 / $I3C_CLK_MHZ}]]
   puts $xdc_fd "set_max_delay -datapath_only -from \[get_clocks {clk_pl_0}\] -to \[get_clocks {clk_pl_1}\] $i3c_period_ns"
   puts $xdc_fd "set_max_delay -datapath_only -from \[get_clocks {clk_pl_1}\] -to \[get_clocks {clk_pl_0}\] $i3c_period_ns"
 }
 close $xdc_fd
+
+#### Core clock source
+if {$PL_CORE_CLK_WIZ} {
+  # PRIM_IN_FREQ is left unset so that IP Integrator propagates the actual pl1_ref_clk frequency from ps_0.
+  create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wizard:1.0 core_clk_wiz_0
+  set_property -dict [list \
+    CONFIG.PRIM_SOURCE {No_buffer} \
+    CONFIG.USE_LOCKED {true} \
+    CONFIG.USE_RESET {false} \
+    CONFIG.CLKOUT_USED {true,false,false,false,false,false,false} \
+    CONFIG.CLKOUT_REQUESTED_OUT_FREQUENCY "[format %.3f $CORE_CLK_MHZ],100.000,100.000,100.000,100.000,100.000,100.000" \
+    ] [get_bd_cells core_clk_wiz_0]
+  set core_clk_src "/core_clk_wiz_0/clk_out1"
+} else {
+  set core_clk_src "/ps_0/pl0_ref_clk"
+}
 
 #### Add AXI Infrastructure
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 axi_interconnect_0
@@ -163,20 +187,20 @@ global axi_subordinates
 set axi_subordinates(ID) 0
 
 #                        src_block          src_port address    size       dst                                    addrseg name               debug  clock
-register_axi_subordinate axi_interconnect_0 M00_AXI  0xA4100000 0x00100000 caliptra_package_top_0/S_AXI_CALIPTRA  reg0    S_AXI_CALIPTRA     TRUE   "/ps_0/pl0_ref_clk"
+register_axi_subordinate axi_interconnect_0 M00_AXI  0xA4100000 0x00100000 caliptra_package_top_0/S_AXI_CALIPTRA  reg0    S_AXI_CALIPTRA     TRUE   "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M01_AXI  0xA4030000 0x00002000 caliptra_package_top_0/S_AXI_I3C       reg0    S_AXI_I3C          TRUE   "/ps_0/pl1_ref_clk"
 register_axi_subordinate axi_interconnect_0 M13_AXI  0xA4032000 0x00002000 caliptra_package_top_0/S_AXI_I3C_SPARE reg0    S_AXI_I3C_SPARE    TRUE   "/ps_0/pl1_ref_clk"
-register_axi_subordinate axi_interconnect_0 M02_AXI  0xA4040000 0x00002000 caliptra_package_top_0/S_AXI_LCC       reg0    S_AXI_LCC          FALSE  "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M03_AXI  0xA8000000 0x01000000 caliptra_package_top_0/S_AXI_MCI       reg0    S_AXI_MCI          TRUE   "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M04_AXI  0xB0040000 0x00020000 caliptra_package_top_0/S_AXI_MCU_ROM   reg0    S_AXI_MCU_ROM      TRUE   "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M05_AXI  0xA4060000 0x00002000 caliptra_package_top_0/S_AXI_OTP       reg0    S_AXI_OTP          TRUE   "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M06_AXI  0xA4010000 0x00004000 caliptra_package_top_0/S_AXI_WRAPPER   reg0    S_AXI_WRAPPER      FALSE  "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M07_AXI  0xB0080000 0x00010000 otp_ram_bram_ctrl_0/S_AXI              Mem0    S_AXI_OTP_RAM      TRUE   "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M08_AXI  0xB00C0000 0x00040000 staging_sram_bram_ctrl_0/S_AXI         Mem0    S_AXI_STAGING_SRAM FALSE  "/ps_0/pl0_ref_clk"
+register_axi_subordinate axi_interconnect_0 M02_AXI  0xA4040000 0x00002000 caliptra_package_top_0/S_AXI_LCC       reg0    S_AXI_LCC          FALSE  "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M03_AXI  0xA8000000 0x01000000 caliptra_package_top_0/S_AXI_MCI       reg0    S_AXI_MCI          TRUE   "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M04_AXI  0xB0040000 0x00020000 caliptra_package_top_0/S_AXI_MCU_ROM   reg0    S_AXI_MCU_ROM      TRUE   "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M05_AXI  0xA4060000 0x00002000 caliptra_package_top_0/S_AXI_OTP       reg0    S_AXI_OTP          TRUE   "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M06_AXI  0xA4010000 0x00004000 caliptra_package_top_0/S_AXI_WRAPPER   reg0    S_AXI_WRAPPER      FALSE  "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M07_AXI  0xB0080000 0x00010000 otp_ram_bram_ctrl_0/S_AXI              Mem0    S_AXI_OTP_RAM      TRUE   "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M08_AXI  0xB00C0000 0x00040000 staging_sram_bram_ctrl_0/S_AXI         Mem0    S_AXI_STAGING_SRAM FALSE  "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M09_AXI  0xA4080000 0x00001000 xilinx_i3c_0/S_AXI                     Reg     S_AXI_XILINX_I3C   FALSE  "/ps_0/pl1_ref_clk"
-register_axi_subordinate axi_interconnect_0 M10_AXI  0xA4081000 0x00001000 axi_cdma_0/S_AXI_LITE                  Reg     S_AXI_XILINX_DMA   FALSE  "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M11_AXI  0xB0000000 0x00018000 cptra_rom_backdoor_bram_0/S_AXI        Mem0    S_AXI_CALIPTRA_ROM FALSE  "/ps_0/pl0_ref_clk"
-register_axi_subordinate axi_interconnect_0 M12_AXI  0xB0020000 0x00020000 mcu_rom_backdoor_bram_0/S_AXI          Mem0    S_AXI_SS_ROM       FALSE  "/ps_0/pl0_ref_clk"
+register_axi_subordinate axi_interconnect_0 M10_AXI  0xA4081000 0x00001000 axi_cdma_0/S_AXI_LITE                  Reg     S_AXI_XILINX_DMA   FALSE  "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M11_AXI  0xB0000000 0x00018000 cptra_rom_backdoor_bram_0/S_AXI        Mem0    S_AXI_CALIPTRA_ROM FALSE  "$core_clk_src"
+register_axi_subordinate axi_interconnect_0 M12_AXI  0xB0020000 0x00020000 mcu_rom_backdoor_bram_0/S_AXI          Mem0    S_AXI_SS_ROM       FALSE  "$core_clk_src"
 
 # Create reset block
 create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 proc_sys_reset_0
@@ -267,9 +291,7 @@ connect_bd_net -net proc_sys_reset_0_peripheral_aresetn \
 connect_bd_net [get_bd_pins caliptra_package_top_0/axi_reset] [get_bd_pins proc_sys_reset_0/aux_reset_in]
 
 # Create clock connections
-connect_bd_net \
-  [get_bd_pins $ps_pl_clk] \
-  [get_bd_pins $ps_axi_aclk] \
+set core_clk_pins [list \
   [get_bd_pins proc_sys_reset_0/slowest_sync_clk] \
   [get_bd_pins axi_interconnect_0/aclk] \
   [get_bd_pins caliptra_package_top_0/core_clk] \
@@ -278,24 +300,39 @@ connect_bd_net \
   [get_bd_pins otp_ram_bram_ctrl_0/s_axi_aclk] \
   [get_bd_pins axi_cdma_0/s_axi_lite_aclk] \
   [get_bd_pins axi_cdma_0/m_axi_aclk] \
-  [get_bd_pins staging_sram_bram_ctrl_0/s_axi_aclk]
+  [get_bd_pins staging_sram_bram_ctrl_0/s_axi_aclk]]
+if {$PL_CORE_CLK_WIZ} {
+  # The PS AXI port runs on the core clock. The SmartConnect resets each of its clock domains
+  # separately, and a host port on a slower clock than the core is reset late enough to see a
+  # write response that nobody requested.
+  connect_bd_net [get_bd_pins core_clk_wiz_0/locked] [get_bd_pins proc_sys_reset_0/dcm_locked]
+  connect_bd_net \
+    [get_bd_pins core_clk_wiz_0/clk_out1] \
+    [get_bd_pins $ps_axi_aclk] \
+    {*}$core_clk_pins
+} else {
+  connect_bd_net \
+    [get_bd_pins $ps_pl_clk] \
+    [get_bd_pins $ps_axi_aclk] \
+    {*}$core_clk_pins
+}
 # Create clock connection for I3C
 if {$FAST_I3C} {
   # Use faster clock so that I3C bus speed is correct.
-  connect_bd_net \
-    [get_bd_pins ps_0/pl1_ref_clk] \
-    [get_bd_pins axi_interconnect_0/aclk1] \
-    [get_bd_pins caliptra_package_top_0/i3c_clk] \
-    [get_bd_pins xilinx_i3c_0/s_axi_aclk] \
-    [get_bd_pins xpm_cdc_gen_0/dest_clk]
+  set i3c_clk_src [get_bd_pins ps_0/pl1_ref_clk]
 } else {
   # Use regular clock for i3c to avoid timing problems
-  connect_bd_net \
-    [get_bd_pins $ps_pl_clk] \
-    [get_bd_pins axi_interconnect_0/aclk1] \
-    [get_bd_pins caliptra_package_top_0/i3c_clk] \
-    [get_bd_pins xilinx_i3c_0/s_axi_aclk] \
-    [get_bd_pins xpm_cdc_gen_0/dest_clk]
+  set i3c_clk_src [get_bd_pins $ps_pl_clk]
+}
+connect_bd_net \
+  $i3c_clk_src \
+  [get_bd_pins axi_interconnect_0/aclk1] \
+  [get_bd_pins caliptra_package_top_0/i3c_clk] \
+  [get_bd_pins xilinx_i3c_0/s_axi_aclk] \
+  [get_bd_pins xpm_cdc_gen_0/dest_clk]
+if {$PL_CORE_CLK_WIZ} {
+  # The Clocking Wizard always takes the 120 MHz pl1_ref_clk as its input.
+  connect_bd_net [get_bd_pins ps_0/pl1_ref_clk] [get_bd_pins core_clk_wiz_0/clk_in1]
 }
 
 ### Connect BRAM controllers to FPGA wrapper ###
@@ -434,14 +471,14 @@ if {$DEBUG} {
       [get_bd_nets xilinx_i3c_0_sda_o]         {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl1_ref_clk" AXIS_ILA "Auto" } \
       [get_bd_nets xilinx_i3c_0_sda_pullup_en] {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl1_ref_clk" AXIS_ILA "Auto" } \
       [get_bd_nets xilinx_i3c_0_sda_t]         {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl1_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets si_r_error]                 {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets si_w_error]                 {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets caliptra_ifu_i0_pc]         {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets mcu_ifu_i0_pc]              {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets ifu_i0_instr]               {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets mci_boot_fsm]               {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets caliptra_log]               {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
-      [get_bd_nets dbg_log]                    {PROBE_TYPE "Data and Trigger" CLK_SRC "/ps_0/pl0_ref_clk" AXIS_ILA "Auto" } \
+      [get_bd_nets si_r_error]                 [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets si_w_error]                 [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets caliptra_ifu_i0_pc]         [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets mcu_ifu_i0_pc]              [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets ifu_i0_instr]               [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets mci_boot_fsm]               [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets caliptra_log]               [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
+      [get_bd_nets dbg_log]                    [list PROBE_TYPE "Data and Trigger" CLK_SRC "$core_clk_src" AXIS_ILA "Auto" ] \
     ]
   for {set i 1} {$i <= $axi_subordinates(ID)} {incr i} {
     puts "$i $axi_subordinates($i,name)"
@@ -461,6 +498,18 @@ save_bd_design
 if {$SEGMENTED} {
   set_property initial_boot true [get_noc_logical_paths]
 }
+
+# Placement and physical optimization settings
+if {$PLACE_DIRECTIVE ne "Default"} {
+  set_property STEPS.PLACE_DESIGN.ARGS.DIRECTIVE $PLACE_DIRECTIVE [get_runs impl_1]
+  if {$PLACE_DIRECTIVE eq "Explore" && [lsearch -exact [list_property [get_runs impl_1]] STEPS.PLACE_DESIGN.ARGS.SUBDIRECTIVE] >= 0} {
+    set_property STEPS.PLACE_DESIGN.ARGS.SUBDIRECTIVE { GPlace.ReduceCongestion.high DPlace.ReducePinDensity.med} [get_runs impl_1]
+  }
+}
+set_property STEPS.PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
+set_property STEPS.PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore [get_runs impl_1]
+set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
+set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore [get_runs impl_1]
 
 # Load a previous NCR
 if {$SEGMENTED} {
@@ -482,17 +531,27 @@ if {$BUILD} {
   set time_start_hw_platform [clock clicks -millisec]
   open_run impl_1
   report_utilization -file $outputDir/utilization.txt
+
+  # Stop here if the routed design does not meet timing, before any image is copied or exported.
+  set worst_setup_slack [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]
+  set worst_hold_slack [get_property SLACK [get_timing_paths -hold -max_paths 1 -nworst 1]]
+  puts stderr "Worst setup slack: $worst_setup_slack ns, worst hold slack: $worst_hold_slack ns"
+  if {$worst_setup_slack < 0 || $worst_hold_slack < 0} {
+    error "Timing not met at CORE_CLK_MHZ=$CORE_CLK_MHZ: setup slack $worst_setup_slack ns, hold slack $worst_hold_slack ns"
+  }
   if {$SEGMENTED} {
+    # The device image is written from the checkpoint of the last implementation step.
+    set final_dcp $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_postroute_physopt.dcp
     if {$SEGMENTED_WRITE_NCR} {
       # Lock the NoC path segments and save the solution for later builds.
       set_property lock true [get_noc_net_routes -of [get_noc_logical_paths -filter {initial_boot == 1}]]
       write_noc_solution -file $fpgaDir/saved_noc_solution.ncr
-      file copy -force $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_routed.dcp $fpgaDir/ss_golden_segmented_routed.dcp
+      file copy -force $final_dcp $fpgaDir/ss_golden_segmented_routed.dcp
       puts stderr "Replace file in GCS bucket: [exec realpath $fpgaDir/ss_golden_segmented_routed.dcp]"
     } else {
       # Verify that the NoC Solutions are identical and the PLD images are compatible.
       exec curl -s -O "https://storage.googleapis.com/caliptra-github-ci-bitstreams/scratch/ss_golden_segmented_routed.dcp"
-      pr_verify -initial $fpgaDir/ss_golden_segmented_routed.dcp -additional $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_routed.dcp
+      pr_verify -initial $fpgaDir/ss_golden_segmented_routed.dcp -additional $final_dcp
     }
     # Copy the PDI containing runtime info to a more convenient location.
     file copy $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_pld.pdi $outputDir/runtime_${VERSION}.pdi
