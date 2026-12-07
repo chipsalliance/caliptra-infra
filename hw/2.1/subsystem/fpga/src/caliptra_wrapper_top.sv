@@ -20,6 +20,11 @@ import caliptra_fpga_realtime_regs_pkg::*;
 `include "config_defines.svh"
 `include "caliptra_macros.svh"
 
+// Frequency of core_clk in Hz. Set from fpga_configuration.tcl (CORE_CLK_MHZ).
+`ifndef CORE_CLK_HZ
+`define CORE_CLK_HZ 50000000
+`endif
+
 module caliptra_wrapper_top (
     input bit core_clk,
     input bit i3c_clk,
@@ -623,20 +628,25 @@ module caliptra_wrapper_top (
     assign ARM_USER = hwif_out.interface_regs.arm_user.arm_user.value;
     assign xilinx_i3c_aresetn = axi_reset;
 
-    // When sw sets trigger_axi_reset, assert the reset for 0xF cycles (requirement is 4 cycles).
-    (* syn_keep = "true", mark_debug = "true" *) reg [3:0] axi_reset_counter;
+    // When sw sets trigger_axi_reset, wait AXI_RESET_DELAY_CYC cycles (2 us), then assert axi_reset for
+    // AXI_RESET_HOLD_CYC cycles (1 us, at least 16 cycles).
+    // The delay lets the write response for the trigger reach the PS before the interconnect is reset.
+    // A response dropped inside the interconnect stalls the PS core that issued the write.
+    // The SmartConnect needs its reset held for 16 cycles of its slowest clock. 1 us covers that for
+    // the slowest clock it can have, the 17.91 MHz pl0_ref_clk.
+    localparam int unsigned CORE_CLK_MHZ_INT    = `CORE_CLK_HZ / 1_000_000;
+    localparam int unsigned AXI_RESET_HOLD_CYC  = (CORE_CLK_MHZ_INT < 16) ? 16 : CORE_CLK_MHZ_INT;
+    localparam int unsigned AXI_RESET_DELAY_CYC = 2 * CORE_CLK_MHZ_INT;
+    (* syn_keep = "true", mark_debug = "true" *) reg [9:0] axi_reset_counter;
     (* syn_keep = "true", mark_debug = "true" *) reg axi_reset_triggered;
     always@(posedge core_clk) begin
         axi_reset_triggered <= hwif_out.interface_regs.control.trigger_axi_reset.value;
         if (hwif_out.interface_regs.control.trigger_axi_reset.value && ~axi_reset_triggered) begin
-            axi_reset_counter <= 4'hf;
-            axi_reset <= 0;
-        end else if (axi_reset_counter > 4'h0) begin
-            axi_reset <= 0;
-            axi_reset_counter <= axi_reset_counter - 1;
-        end else begin
-            axi_reset <= 1;
+            axi_reset_counter <= 10'(AXI_RESET_DELAY_CYC + AXI_RESET_HOLD_CYC);
+        end else if (axi_reset_counter > 10'd0) begin
+            axi_reset_counter <= axi_reset_counter - 10'd1;
         end
+        axi_reset <= ~((axi_reset_counter > 10'd0) && (axi_reset_counter <= 10'(AXI_RESET_HOLD_CYC)));
     end
 
     logic mbox_sram_cs;
@@ -1904,11 +1914,25 @@ mcu_rom (
     | L  | L  | H   | L    | PUSH-PULL HIGH
     */
 
-    // Signals to control which data paths are used
+    // Signals to control which data paths are used, synchronized from core_clk to i3c_clk
+    logic use_spare_i3c_core_raw;
+    assign use_spare_i3c_core_raw = hwif_out.interface_regs.spare_i3c_control_sts.use_spare_i3c_core.value;
+    logic use_ext_i3c_host_raw;
+    assign use_ext_i3c_host_raw = hwif_out.interface_regs.spare_i3c_control_sts.use_ext_i3c_host.value;
     logic use_spare_i3c_core;
-    assign use_spare_i3c_core = hwif_out.interface_regs.spare_i3c_control_sts.use_spare_i3c_core.value;
     logic use_ext_i3c_host;
-    assign use_ext_i3c_host = hwif_out.interface_regs.spare_i3c_control_sts.use_ext_i3c_host.value;
+    xpm_cdc_array_single #(
+        .DEST_SYNC_FF(4),
+        .INIT_SYNC_FF(0),
+        .SIM_ASSERT_CHK(0),
+        .SRC_INPUT_REG(1),
+        .WIDTH(2)
+    ) u_i3c_mux_ctrl_cdc (
+        .src_clk (core_clk),
+        .dest_clk(i3c_clk),
+        .src_in  ({use_spare_i3c_core_raw, use_ext_i3c_host_raw}),
+        .dest_out({use_spare_i3c_core,     use_ext_i3c_host})
+    );
 
     // I3C Core within Subsystem
     (* syn_keep = "true", mark_debug = "true" *) logic i3c_core_sel_od_pp_o;
@@ -2057,9 +2081,39 @@ mcu_rom (
          hwif_out.secondary_flash_ctrl_regs.FL_INTERRUPT_ENABLE.EVENT.value}
     );
 
-    // Spare I3C core
+    // Spare I3C core. It runs on i3c_clk. Its reset and status signals cross to and from core_clk.
+    logic spare_i3c_rst_ni;
+    xpm_cdc_async_rst #(
+        .DEST_SYNC_FF(4),
+        .INIT_SYNC_FF(0),
+        .RST_ACTIVE_HIGH(0)
+    ) u_spare_i3c_rst_sync (
+        .src_arst (axi_reset),
+        .dest_clk (i3c_clk),
+        .dest_arst(spare_i3c_rst_ni)
+    );
+
+    logic spare_i3c_payload_avail_presync;
+    logic spare_i3c_image_act_presync;
+    logic spare_i3c_irq_presync;
+    logic spare_i3c_payload_avail_sync;
+    logic spare_i3c_image_act_sync;
     logic spare_i3c_irq_o;
-    assign hwif_in.interface_regs.spare_i3c_control_sts.irq_o.next = spare_i3c_irq_o;
+    xpm_cdc_array_single #(
+        .DEST_SYNC_FF(4),
+        .INIT_SYNC_FF(0),
+        .SIM_ASSERT_CHK(0),
+        .SRC_INPUT_REG(1),
+        .WIDTH(3)
+    ) u_spare_i3c_outputs_cdc (
+        .src_clk (i3c_clk),
+        .dest_clk(core_clk),
+        .src_in  ({spare_i3c_payload_avail_presync, spare_i3c_image_act_presync, spare_i3c_irq_presync}),
+        .dest_out({spare_i3c_payload_avail_sync,    spare_i3c_image_act_sync,    spare_i3c_irq_o})
+    );
+    assign hwif_in.interface_regs.spare_i3c_control_sts.recovery_payload_available_o.next = spare_i3c_payload_avail_sync;
+    assign hwif_in.interface_regs.spare_i3c_control_sts.recovery_image_activated_o.next   = spare_i3c_image_act_sync;
+    assign hwif_in.interface_regs.spare_i3c_control_sts.irq_o.next                        = spare_i3c_irq_o;
 
     logic [31:0] priv_ids [4];
     assign priv_ids[0] = 32'd0;
@@ -2074,7 +2128,7 @@ mcu_rom (
         .AxiIdWidth  (8)
     ) i3c (
         .clk_i                          (i3c_clk),
-        .rst_ni                         (axi_reset),
+        .rst_ni                         (spare_i3c_rst_ni),
     
         // Read Address Channel
         .arvalid_i   (S_AXI_I3C_SPARE_ARVALID),
@@ -2132,14 +2186,14 @@ mcu_rom (
         // Additional signals
         .sel_od_pp_o                    (spare_i3c_core_sel_od_pp_o),
 
-        .recovery_payload_available_o   (hwif_in.interface_regs.spare_i3c_control_sts.recovery_payload_available_o.next),
-        .recovery_image_activated_o     (hwif_in.interface_regs.spare_i3c_control_sts.recovery_image_activated_o.next),
+        .recovery_payload_available_o   (spare_i3c_payload_avail_presync),
+        .recovery_image_activated_o     (spare_i3c_image_act_presync),
         .peripheral_reset_o             (),
         .peripheral_reset_done_i        (1'b1),
         .escalated_reset_o              (),
 
         // Interrupts
-        .irq_o                          (spare_i3c_irq_o),
+        .irq_o                          (spare_i3c_irq_presync),
 
         // id filtering
         .disable_id_filtering_i         (1'b1),
