@@ -42,7 +42,8 @@ commands and wait for completion before submitting another.
 
 This prevents an automatic SOF starting between a software idle-status read and
 its command write from silently dropping the command and exposing a stale
-DONE/PID. It does not change the MMIO layout or the 64-byte packet buffers.
+DONE/PID. Legacy 64-byte MMIO aliases (`0x040`/`0x080`) remain intact alongside
+the 512-byte High-Speed Bulk windows (`0x400`/`0x600`) and `XFER_INFO` (`0x018`).
 Existing bitstreams require the software workaround that pauses automatic SOFs
 before waiting for idle and submitting each command.
 
@@ -55,10 +56,11 @@ verilator --binary --timing --unroll-count 512 -Wno-fatal \
 /tmp/ulpi-host-command-test/Vulpi_host_command_tb
 ```
 
-The test exercises SOF-time command acceptance, fresh BUSY/DONE state, exactly
-one execution, pending/active command overwrite protection, and soft-reset
-discard. It models an already negotiated HS link; it is not a USB device-core
-or physical-board qualification test.
+The test exercises SOF-time command acceptance and TX_BUF writes, fresh
+BUSY/DONE state, pending/active command overwrite protection, soft-reset
+discard, 512-byte TX/RX packets, ZLP, truncated DATA0, babble rejection, and
+legacy 64-byte aliases. It models an already negotiated HS link; it is not a
+USB device-core or physical-board qualification test.
 
 ### Requirements: ###
  - Vivado
@@ -245,7 +247,7 @@ The VCK-190 board does not populate a physical ULPI USB transceiver on its FMC/P
    - **ULPI Register, Low-Power & `RXCMD` Emulation:** Connects directly to `caliptra_ss_top`'s synchronous 8-bit SDR ULPI signals (`DATA[7:0]`, `DIR`, `NXT`, `STP`). Emulates a Microchip USB3320 PHY register file (`VID = 0x0424`, `PID = 0x0007`, `FuncCtrl`, `IfcCtrl`, `OtgCtrl`, `Scratch`) with set (`+0x01`) and clear (`+0x02`) aliases, ULPI 1.1 §3.9 Low-Power Mode (`SuspendM = 0`), passive `TermSelect` `linestate` (`J` when FS pull-up is enabled, `SE0` otherwise), and automatic `RXCMD` status bytes (`VbusValid`, `HostDisconnect`, `LineState`).
    - **USB 2.0 High-Speed Reset & Chirp Handshake:** Assertions of `OP_BUS_RESET_HS` drive `SE0`, detect the Device Chirp `K` transmitted by the LPCIP controller (`XcvrSelect = HS`, `TermSelect = FS`, `OpMode = DisableBitStuffing`), reply with the spec-timed (`50 µs`/chirp) alternating `K-J-K-J-K-J` Host Chirp sequence, and latch `hs_active = 1` once the device switches to High-Speed terminations (`FuncCtrl = 0x40`).
    - **Autonomous `Auto-SOF` Keepalive:** When `CTRL.AUTO_SOF_EN` is set in High-Speed mode, the RTL autonomously injects CRC5-checked `SOF` tokens every `125 µs` microframe between host transactions so the LPCIP USB device controller never enters High-Speed suspend (`DSUS` after `3 ms` of idle) while Caliptra Core verifies SHA-384, ECC-384, and ML-DSA/LMS firmware signatures.
-   - **Hardware Token & Packet Engine:** Generates CRC5 `SETUP`, `IN`, and `OUT` tokens plus CRC16 `DATA0`/`DATA1` payloads from a 64-byte TX buffer (`+0x40`), captures device `DATA0`/`DATA1` responses into a 64-byte RX buffer (`+0x80`) with hardware CRC-16 residual verification (`0x800D`), automatically returns host `ACK` on valid `IN` data, and reports handshake PIDs (`ACK`, `NAK`, `NYET`, `STALL`).
+   - **Hardware Token & Packet Engine:** Generates CRC5 `SETUP`, `IN`, and `OUT` tokens plus CRC16 `DATA0`/`DATA1` payloads from a 512-byte TX buffer (`+0x400..0x5FC`, with legacy 64-byte alias at `+0x40..0x7C`), captures device `DATA0`/`DATA1` responses into a 512-byte RX buffer (`+0x600..0x7FC`, with legacy 64-byte alias at `+0x80..0xBC`) with hardware CRC-16 residual verification (`0x800D`) and babble (`>512 B`) rejection, automatically returns host `ACK` on valid `IN` data, and reports handshake PIDs (`ACK`, `NAK`, `NYET`, `STALL`). TX buffer writes are ignored while a software command is pending or active (allowed during autonomous Auto-SOF).
    - **ULPI Suspend Workaround (`create_caliptra_package.tcl`):** Applies a single minimal 3-line patch (`src/usb_pie_bug2_fix.patch`) to `third_party/usb2` (`usb_pie.m.vhdl`) for `chipsalliance/usb2#105` Bug 2 (guarding `set_ulpi_req_low_power_mode` with `phy_mode = '1'` and clearing `ulpi_req_txcmd_fct_ctrl_susp_r` / `ulpi_arb_reg_pending_r` on `clear_ulpi_req_low_power_mode` so an orphaned `FuncCtrl Clear SuspendM` (`0x86 0x40`) does not deadlock the ULPI PHY). The previous 60 MHz CDC, clock-mux, OCP EP0 toggle (`chipsalliance/usb2#106`), and `ulpi_stp_async` timing patches are no longer needed with upstream `usb2` `653d8962`.
 
 2. **Zero-Kernel-Change AXI Demux & Subsystem Memory Wiring (`src/caliptra_wrapper_top.sv`, `src/usb_bram_64_512.sv`, `fpga_configuration.tcl`)**
@@ -259,12 +261,15 @@ The VCK-190 board does not populate a physical ULPI USB transceiver on its FMC/P
 | :----- | :--- | :----- | :---------- |
 | `0x00` | `MAGIC` | RO | Constant `0x5553_4248` (`"USBH"`) identifying Architecture B bitstream support |
 | `0x04` | `CTRL` | RW | `[0]` `VBUS_VALID`, `[1]` `AUTO_SOF_EN`, `[2]` `SOFT_RESET` (self-clearing) |
-| `0x08` | `STATUS` | RO | `[0]` `busy`, `[1]` `done`, `[2]` `timeout_err`, `[3]` `ulpi_init_done`, `[4]` `dev_connected`, `[5]` `hs_active`, `[6]` `recovery_payload_avail`, `[7]` `recovery_image_activated`, `[11:8]` `rx_pid`, `[19:12]` `rx_len`, `[27:20]` `ulpi_func_ctrl`, `[31:28]` `hl_state` |
-| `0x0C` | `CMD` | WO | `[2:0]` `op` (`1=BUS_RESET_HS`, `2=SETUP`, `3=OUT`, `4=IN`, `5=SEND_RXCMD`), `[3]` `data_toggle` (`0=DATA0`, `1=DATA1`), `[5:4]` `rxcmd_ls`, `[14:8]` `dev_addr`, `[19:16]` `endp`, `[26:20]` `tx_len` |
+| `0x08` | `STATUS` | RO | `[0]` `busy`, `[1]` `done`, `[2]` `timeout_err` (also set on CRC/truncation/babble error), `[3]` `ulpi_init_done`, `[4]` `dev_connected`, `[5]` `hs_active`, `[6]` `recovery_payload_avail`, `[7]` `recovery_image_activated`, `[11:8]` `rx_pid`, `[19:12]` `rx_len` (saturated at `0xFF`; full 10-bit length in `XFER_INFO`), `[27:20]` `ulpi_func_ctrl`, `[31:28]` `hl_state` |
+| `0x0C` | `CMD` | RW | `[2:0]` `op` (`1=BUS_RESET_HS`, `2=SETUP`, `3=OUT`, `4=IN`, `5=SEND_RXCMD`), `[3]` `data_toggle` (`0=DATA0`, `1=DATA1`), `[5:4]` `rxcmd_ls`, `[14:8]` `dev_addr`, `[19:16]` `endp`, `[29:20]` `tx_len` (0..512, clamped at 512) |
 | `0x10` | `TIMEOUT` | RW | Per-transaction ULPI response timeout in `ulpi_clk` cycles |
 | `0x14` | `DIAG` | RO | `[15:0]` `sof_count`, `[23:16]` `ulpi_reg_op_count`, `[31:24]` `last_ulpi_cmd` |
-| `0x40..0x7F` | `TX_BUF` | RW | 64-byte (`16 x u32`) host-to-device packet payload buffer |
-| `0x80..0xBF` | `RX_BUF` | RO | 64-byte (`16 x u32`) device-to-host packet payload buffer |
+| `0x18` | `XFER_INFO` | RO | `[9:0]` full `rx_len` (`0..512`), `[10]` `rx_crc_err`, `[25:16]` `max_packet_size` (`512`; `0` on legacy 64-byte bitstreams) |
+| `0x40..0x7F` | `TX_BUF` (legacy) | RW | Legacy 64-byte (`16 x u32`) alias to `TX_BUF[0..15]` (writes ignored while a software command is pending/active) |
+| `0x80..0xBF` | `RX_BUF` (legacy) | RO | Legacy 64-byte (`16 x u32`) alias to `RX_BUF[0..15]` |
+| `0x400..0x5FF` | `TX_BUF` | RW | 512-byte (`128 x u32`) host-to-device packet payload buffer (writes ignored while a software command is pending/active; contents undefined after reset until written) |
+| `0x600..0x7FF` | `RX_BUF` | RO | 512-byte (`128 x u32`) device-to-host packet payload buffer (valid bytes `0..rx_len-1` after `IN` completion) |
 
 #### Building the 60 MHz Architecture B Bitstream ####
 

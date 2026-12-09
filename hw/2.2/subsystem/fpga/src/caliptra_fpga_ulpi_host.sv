@@ -107,6 +107,8 @@ module caliptra_fpga_ulpi_host #(
     // Constants & Helper Functions (matching usb_pie.m.vhdl bit ordering)
     // -------------------------------------------------------------------------
     localparam logic [31:0] HOST_MAGIC_VALUE = 32'h5553_4248; // "USBH"
+    localparam int unsigned MAX_PKT_BYTES    = 512;
+    localparam int unsigned BUF_WORDS        = MAX_PKT_BYTES / 4;
 
     localparam logic [2:0] OP_NOP          = 3'd0;
     localparam logic [2:0] OP_BUS_RESET_HS = 3'd1;
@@ -258,23 +260,29 @@ module caliptra_fpga_ulpi_host #(
     logic        dev_pkt_crc_err;
     logic [15:0] rx_crc16;
     logic [3:0]  rx_pid;
-    logic [7:0]  rx_len;
-    logic [6:0]  rx_raw_cnt;
-    logic [31:0] rx_buf [0:15];
+    logic [9:0]  rx_len;
+    logic [9:0]  rx_raw_cnt;
+    // Four explicit 128x8 byte-lane RAMs so Vivado infers clean distributed
+    // LUTRAM without variable part-selects or byte-enable loops.
+    logic [7:0]  rx_buf_b0 [0:BUF_WORDS-1];
+    logic [7:0]  rx_buf_b1 [0:BUF_WORDS-1];
+    logic [7:0]  rx_buf_b2 [0:BUF_WORDS-1];
+    logic [7:0]  rx_buf_b3 [0:BUF_WORDS-1];
 
     // One-cycle staging of received bytes (timing: keeps the usb_pie -> host
     // ULPI data path to a handful of flops).
     logic        rx_cap_valid;
     logic [7:0]  rx_cap_byte;
-    logic [5:0]  rx_cap_idx;
+    logic [8:0]  rx_cap_idx;
 
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            for (int i = 0; i < 16; i++) begin
-                rx_buf[i] <= 32'h0;
-            end
-        end else if (rx_cap_valid) begin
-            rx_buf[rx_cap_idx[5:2]][(rx_cap_idx[1:0] * 8) +: 8] <= rx_cap_byte;
+    always_ff @(posedge clk) begin
+        if (rx_cap_valid) begin
+            case (rx_cap_idx[1:0])
+                2'd0: rx_buf_b0[rx_cap_idx[8:2]] <= rx_cap_byte;
+                2'd1: rx_buf_b1[rx_cap_idx[8:2]] <= rx_cap_byte;
+                2'd2: rx_buf_b2[rx_cap_idx[8:2]] <= rx_cap_byte;
+                2'd3: rx_buf_b3[rx_cap_idx[8:2]] <= rx_cap_byte;
+            endcase
         end
     end
 
@@ -282,14 +290,17 @@ module caliptra_fpga_ulpi_host #(
     logic        ll_req_rxcmd;
     logic        ll_req_txpkt;
     logic        ll_op_done;
-    logic [7:0]  ll_tx_pkt [0:67]; // Max: 1 PID + 64 data + 2 CRC16 = 67 bytes
-    logic [6:0]  ll_tx_len;
-    logic [6:0]  ll_tx_idx;
+    logic        ll_tx_is_data;
+    logic [7:0]  ll_tx_hdr [0:2]; // Token/SOF/ACK (1..3 B) or DATA0/DATA1 PID in [0]
+    logic [7:0]  ll_tx_crc0;
+    logic [7:0]  ll_tx_crc1;
+    logic [9:0]  ll_tx_len;
+    logic [9:0]  ll_tx_idx;
 
     wire link_presenting_cmd = ulpi_txenable_i && (ulpi_txdata_i != 8'h00);
     wire [7:0] rxcmd_byte          = {2'b00, 2'b00, ctrl_vbus_valid, 1'b0, cur_linestate};
     wire [7:0] rxcmd_rxactive_byte = {2'b00, 2'b01, ctrl_vbus_valid, 1'b0, cur_linestate};
-    wire       ll_tx_paced         = (BYTE_PACE_WAIT_CYC > 0) && (ll_tx_len > 7'd3);
+    wire       ll_tx_paced         = (BYTE_PACE_WAIT_CYC > 0) && (ll_tx_len > 10'd3);
 
     // -------------------------------------------------------------------------
     // High-Level Host Sequencer State Machine
@@ -323,24 +334,66 @@ module caliptra_fpga_ulpi_host #(
     logic        cmd_data_toggle;
     logic [6:0]  cmd_addr;
     logic [3:0]  cmd_endp;
-    logic [6:0]  cmd_tx_len;
+    logic [9:0]  cmd_tx_len;
     logic [1:0]  cmd_rxcmd_ls;
 
     logic [31:0] resp_timeout_cycles;
     logic [31:0] hl_timer;
     logic [2:0]  chirp_idx;
-    logic [6:0]  crc_idx;
+    logic [9:0]  crc_idx;
     logic [15:0] crc16_acc;
 
     logic [31:0] sof_timer;
     logic [10:0] sof_frame_num;
     logic [15:0] sof_count;
 
-    logic [31:0] tx_buf [0:15];
+    // Four explicit 128x8 byte-lane RAMs with plain combinational read ports
+    // (no nested functions or automatic block-local initializers) for clean
+    // Vivado distributed LUTRAM synthesis.
+    logic [7:0]  tx_buf_b0 [0:BUF_WORDS-1];
+    logic [7:0]  tx_buf_b1 [0:BUF_WORDS-1];
+    logic [7:0]  tx_buf_b2 [0:BUF_WORDS-1];
+    logic [7:0]  tx_buf_b3 [0:BUF_WORDS-1];
 
-    function automatic logic [7:0] get_tx_byte(input logic [6:0] idx);
-        return tx_buf[idx[5:2]][(idx[1:0] * 8) +: 8];
-    endfunction
+    // Single host-side read port shared between HL_PREP_CRC and LL_TX_PKT_*
+    // (the two phases never overlap).
+    wire [9:0]   ll_data_idx    = ll_tx_idx - 10'd1;
+    wire [8:0]   tx_byte_idx    = (hl_state == HL_PREP_CRC) ? crc_idx[8:0] : ll_data_idx[8:0];
+    wire [6:0]   tx_byte_word   = tx_byte_idx[8:2];
+    wire [7:0]   tx_buf_rd_b0   = tx_buf_b0[tx_byte_word];
+    wire [7:0]   tx_buf_rd_b1   = tx_buf_b1[tx_byte_word];
+    wire [7:0]   tx_buf_rd_b2   = tx_buf_b2[tx_byte_word];
+    wire [7:0]   tx_buf_rd_b3   = tx_buf_b3[tx_byte_word];
+    logic [7:0]  tx_buf_rd_byte;
+
+    always_comb begin
+        case (tx_byte_idx[1:0])
+            2'd0: tx_buf_rd_byte = tx_buf_rd_b0;
+            2'd1: tx_buf_rd_byte = tx_buf_rd_b1;
+            2'd2: tx_buf_rd_byte = tx_buf_rd_b2;
+            2'd3: tx_buf_rd_byte = tx_buf_rd_b3;
+        endcase
+    end
+
+    logic [7:0]  ll_tx_byte_next;
+    always_comb begin
+        if (!ll_tx_is_data) begin
+            case (ll_tx_idx[1:0])
+                2'd0:    ll_tx_byte_next = ll_tx_hdr[0];
+                2'd1:    ll_tx_byte_next = ll_tx_hdr[1];
+                2'd2:    ll_tx_byte_next = ll_tx_hdr[2];
+                default: ll_tx_byte_next = 8'h00;
+            endcase
+        end else if (ll_tx_idx == 10'd0) begin
+            ll_tx_byte_next = ll_tx_hdr[0];
+        end else if (ll_tx_idx <= cmd_tx_len) begin
+            ll_tx_byte_next = tx_buf_rd_byte;
+        end else if (ll_tx_idx == (cmd_tx_len + 10'd1)) begin
+            ll_tx_byte_next = ll_tx_crc0;
+        end else begin
+            ll_tx_byte_next = ll_tx_crc1;
+        end
+    end
 
     // -------------------------------------------------------------------------
     // AXI4-Lite Slave Interface
@@ -352,12 +405,16 @@ module caliptra_fpga_ulpi_host #(
     logic [3:0]  wstrb_q;
 
     wire host_busy = (hl_state != HL_IDLE) || cmd_pending;
+    // Software command owns tx_buf when pending or active; autonomous SOFs do not.
+    wire sw_cmd_busy = cmd_pending || ((hl_state != HL_IDLE) && (hl_state != HL_AUTO_SOF));
     wire dev_connected = ulpi_func_ctrl[2] || hs_active;
+
+    wire [7:0] status_rx_len = (rx_len > 10'd255) ? 8'hFF : rx_len[7:0];
 
     wire [31:0] status_word = {
         hl_state,                         // [31:28]
         ulpi_func_ctrl,                   // [27:20]
-        rx_len,                           // [19:12]
+        status_rx_len,                    // [19:12] saturated at 255; full 10-bit in 0x018
         rx_pid,                           // [11:8]
         usb_recovery_image_activated,     // [7]
         usb_recovery_payload_available,   // [6]
@@ -375,6 +432,37 @@ module caliptra_fpga_ulpi_host #(
         sof_count          // [15:0]
     };
 
+    wire [31:0] xfer_info_word = {
+        6'd0,                     // [31:26]
+        10'(MAX_PKT_BYTES),       // [25:16] 512 (0 on legacy 64-byte bitstreams)
+        5'd0,                     // [15:11]
+        dev_pkt_crc_err,          // [10]    1 if last IN DATA had CRC/truncation/babble error
+        rx_len                    // [9:0]   full received payload length (0..512)
+    };
+
+    // Dedicated synchronous RAM write port for tx_buf so Vivado infers LUTRAM.
+    logic        tx_buf_we;
+    logic [6:0]  tx_buf_waddr;
+    logic [31:0] tx_buf_wdata;
+    logic [3:0]  tx_buf_wstrb;
+
+    always_ff @(posedge clk) begin
+        if (tx_buf_we) begin
+            if (tx_buf_wstrb[0]) tx_buf_b0[tx_buf_waddr] <= tx_buf_wdata[7:0];
+            if (tx_buf_wstrb[1]) tx_buf_b1[tx_buf_waddr] <= tx_buf_wdata[15:8];
+            if (tx_buf_wstrb[2]) tx_buf_b2[tx_buf_waddr] <= tx_buf_wdata[23:16];
+            if (tx_buf_wstrb[3]) tx_buf_b3[tx_buf_waddr] <= tx_buf_wdata[31:24];
+        end
+    end
+
+    // Explicit AXI-side combinational read ports (full 512 B window or legacy 64 B alias).
+    wire [6:0]   tx_buf_axi_raddr = (s_axil_araddr[11:9] == 3'b010) ? s_axil_araddr[8:2] : {3'd0, s_axil_araddr[5:2]};
+    wire [31:0]  tx_buf_axi_rdata = {tx_buf_b3[tx_buf_axi_raddr], tx_buf_b2[tx_buf_axi_raddr],
+                                     tx_buf_b1[tx_buf_axi_raddr], tx_buf_b0[tx_buf_axi_raddr]};
+    wire [6:0]   rx_buf_axi_raddr = (s_axil_araddr[11:9] == 3'b011) ? s_axil_araddr[8:2] : {3'd0, s_axil_araddr[5:2]};
+    wire [31:0]  rx_buf_axi_rdata = {rx_buf_b3[rx_buf_axi_raddr], rx_buf_b2[rx_buf_axi_raddr],
+                                     rx_buf_b1[rx_buf_axi_raddr], rx_buf_b0[rx_buf_axi_raddr]};
+
     assign s_axil_awready = !aw_latched && !s_axil_bvalid;
     assign s_axil_wready  = !w_latched  && !s_axil_bvalid;
     assign s_axil_bresp   = 2'b00;
@@ -391,23 +479,36 @@ module caliptra_fpga_ulpi_host #(
         end else begin
             if (s_axil_arvalid && s_axil_arready) begin
                 s_axil_rvalid <= 1'b1;
-                case (s_axil_araddr[7:2])
-                    6'h00: s_axil_rdata <= HOST_MAGIC_VALUE;
-                    6'h01: s_axil_rdata <= {30'd0, ctrl_auto_sof_en, ctrl_vbus_valid};
-                    6'h02: s_axil_rdata <= status_word;
-                    6'h03: s_axil_rdata <= {5'd0, cmd_tx_len, cmd_endp, 1'b0, cmd_addr, 4'd0, cmd_data_toggle, cmd_op};
-                    6'h04: s_axil_rdata <= resp_timeout_cycles;
-                    6'h05: s_axil_rdata <= diag_word;
-                    default: begin
-                        if (s_axil_araddr[7:6] == 2'b01) begin
-                            s_axil_rdata <= tx_buf[s_axil_araddr[5:2]];
-                        end else if (s_axil_araddr[7:6] == 2'b10) begin
-                            s_axil_rdata <= rx_buf[s_axil_araddr[5:2]];
-                        end else begin
-                            s_axil_rdata <= 32'h0;
+                if (s_axil_araddr[11:9] == 3'b010) begin
+                    // Full 512-byte TX_BUF window (0x400..0x5FC)
+                    s_axil_rdata <= tx_buf_axi_rdata;
+                end else if (s_axil_araddr[11:9] == 3'b011) begin
+                    // Full 512-byte RX_BUF window (0x600..0x7FC)
+                    s_axil_rdata <= rx_buf_axi_rdata;
+                end else if (s_axil_araddr[11:8] == 4'h0) begin
+                    case (s_axil_araddr[7:2])
+                        6'h00: s_axil_rdata <= HOST_MAGIC_VALUE;
+                        6'h01: s_axil_rdata <= {30'd0, ctrl_auto_sof_en, ctrl_vbus_valid};
+                        6'h02: s_axil_rdata <= status_word;
+                        6'h03: s_axil_rdata <= {2'd0, cmd_tx_len, cmd_endp, 1'b0, cmd_addr, 2'd0, cmd_rxcmd_ls, cmd_data_toggle, cmd_op};
+                        6'h04: s_axil_rdata <= resp_timeout_cycles;
+                        6'h05: s_axil_rdata <= diag_word;
+                        6'h06: s_axil_rdata <= xfer_info_word;
+                        default: begin
+                            if (s_axil_araddr[7:6] == 2'b01) begin
+                                // Legacy 64-byte TX_BUF alias (0x040..0x07C)
+                                s_axil_rdata <= tx_buf_axi_rdata;
+                            end else if (s_axil_araddr[7:6] == 2'b10) begin
+                                // Legacy 64-byte RX_BUF alias (0x080..0x0BC)
+                                s_axil_rdata <= rx_buf_axi_rdata;
+                            end else begin
+                                s_axil_rdata <= 32'h0;
+                            end
                         end
-                    end
-                endcase
+                    endcase
+                end else begin
+                    s_axil_rdata <= 32'h0;
+                end
             end else if (s_axil_rvalid && s_axil_rready) begin
                 s_axil_rvalid <= 1'b0;
             end
@@ -436,15 +537,16 @@ module caliptra_fpga_ulpi_host #(
             cmd_data_toggle     <= 1'b0;
             cmd_addr            <= 7'd0;
             cmd_endp            <= 4'd0;
-            cmd_tx_len          <= 7'd0;
+            cmd_tx_len          <= 10'd0;
             cmd_rxcmd_ls        <= 2'b01;
 
-            for (int i = 0; i < 16; i++) begin
-                tx_buf[i] <= 32'h0;
-            end
-            rx_cap_valid <= 1'b0;
-            rx_cap_byte  <= 8'h00;
-            rx_cap_idx   <= 6'd0;
+            tx_buf_we           <= 1'b0;
+            tx_buf_waddr        <= 7'd0;
+            tx_buf_wdata        <= 32'h0;
+            tx_buf_wstrb        <= 4'h0;
+            rx_cap_valid        <= 1'b0;
+            rx_cap_byte         <= 8'h00;
+            rx_cap_idx          <= 9'd0;
 
             // ULPI PHY state
             ulpi_func_ctrl      <= 8'h41;
@@ -469,15 +571,16 @@ module caliptra_fpga_ulpi_host #(
             ll_auto_rxcmd       <= 1'b0;
             host_driving_ls     <= 1'b0;
             ll_op_done          <= 1'b0;
-            ll_tx_idx           <= 7'd0;
+            ll_tx_idx           <= 10'd0;
+            ll_tx_is_data       <= 1'b0;
 
             chirp_k_seen        <= 1'b0;
             dev_pkt_received    <= 1'b0;
             dev_pkt_crc_err     <= 1'b0;
             rx_crc16            <= 16'hffff;
             rx_pid              <= 4'h0;
-            rx_len              <= 8'd0;
-            rx_raw_cnt          <= 7'd0;
+            rx_len              <= 10'd0;
+            rx_raw_cnt          <= 10'd0;
 
             hl_state            <= HL_IDLE;
             hl_done             <= 1'b0;
@@ -485,13 +588,15 @@ module caliptra_fpga_ulpi_host #(
             hs_active           <= 1'b0;
             hl_timer            <= 32'd0;
             chirp_idx           <= 3'd0;
-            crc_idx             <= 7'd0;
+            crc_idx             <= 10'd0;
             crc16_acc           <= 16'hffff;
             ll_req_rxcmd        <= 1'b0;
             ll_req_txpkt        <= 1'b0;
-            ll_tx_len           <= 7'd0;
-            for (int i = 0; i < 68; i++) begin
-                ll_tx_pkt[i] <= 8'h00;
+            ll_tx_len           <= 10'd0;
+            ll_tx_crc0          <= 8'h00;
+            ll_tx_crc1          <= 8'h00;
+            for (int i = 0; i < 3; i++) begin
+                ll_tx_hdr[i] <= 8'h00;
             end
 
             sof_timer           <= 32'd0;
@@ -501,6 +606,7 @@ module caliptra_fpga_ulpi_host #(
             ll_op_done     <= 1'b0;
             soft_reset_req <= 1'b0;
             rx_cap_valid   <= 1'b0;
+            tx_buf_we      <= 1'b0;
 
             // -----------------------------------------------------------------
             // AXI4-Lite Write Capture & Register Updates
@@ -529,44 +635,56 @@ module caliptra_fpga_ulpi_host #(
                 w_latched     <= 1'b0;
                 s_axil_bvalid <= 1'b1;
 
-                case (waddr[7:2])
-                    6'h01: begin // HOST_CTRL (0x04)
-                        if (wstrb[0]) begin
-                            ctrl_vbus_valid  <= wdat[0];
-                            ctrl_auto_sof_en <= wdat[1];
-                            soft_reset_req   <= wdat[2];
-                        end
+                if (waddr[11:9] == 3'b010) begin
+                    // Full 512-byte TX_BUF window (0x400..0x5FC); ignore writes while a
+                    // software command is pending/active so payload cannot diverge from CRC16.
+                    if (!sw_cmd_busy) begin
+                        tx_buf_we    <= 1'b1;
+                        tx_buf_waddr <= waddr[8:2];
+                        tx_buf_wdata <= wdat;
+                        tx_buf_wstrb <= wstrb;
                     end
-                    6'h03: begin // HOST_CMD (0x0C)
-                        // SOFs are autonomous: queue a software command behind
-                        // one without overwriting pending or active commands.
-                        if (!cmd_pending &&
-                            ((hl_state == HL_IDLE) || (hl_state == HL_AUTO_SOF)) &&
-                            (wdat[2:0] != OP_NOP)) begin
-                            cmd_op          <= wdat[2:0];
-                            cmd_data_toggle <= wdat[3];
-                            cmd_rxcmd_ls    <= wdat[5:4];
-                            cmd_addr        <= wdat[14:8];
-                            cmd_endp        <= wdat[19:16];
-                            cmd_tx_len      <= (wdat[26:20] > 7'd64) ? 7'd64 : wdat[26:20];
-                            cmd_pending     <= 1'b1;
-                            hl_done         <= 1'b0;
-                            hl_timeout_err  <= 1'b0;
-                        end
-                    end
-                    6'h04: begin // HOST_TIMEOUT (0x10)
-                        for (int b = 0; b < 4; b++) begin
-                            if (wstrb[b]) resp_timeout_cycles[b*8 +: 8] <= wdat[b*8 +: 8];
-                        end
-                    end
-                    default: begin
-                        if (waddr[7:6] == 2'b01) begin // TX_BUF (0x40..0x7C)
-                            for (int b = 0; b < 4; b++) begin
-                                if (wstrb[b]) tx_buf[waddr[5:2]][b*8 +: 8] <= wdat[b*8 +: 8];
+                end else if (waddr[11:8] == 4'h0) begin
+                    case (waddr[7:2])
+                        6'h01: begin // HOST_CTRL (0x04)
+                            if (wstrb[0]) begin
+                                ctrl_vbus_valid  <= wdat[0];
+                                ctrl_auto_sof_en <= wdat[1];
+                                soft_reset_req   <= wdat[2];
                             end
                         end
-                    end
-                endcase
+                        6'h03: begin // HOST_CMD (0x0C)
+                            // SOFs are autonomous: queue a software command behind
+                            // one without overwriting pending or active commands.
+                            if (!cmd_pending &&
+                                ((hl_state == HL_IDLE) || (hl_state == HL_AUTO_SOF)) &&
+                                (wdat[2:0] != OP_NOP)) begin
+                                cmd_op          <= wdat[2:0];
+                                cmd_data_toggle <= wdat[3];
+                                cmd_rxcmd_ls    <= wdat[5:4];
+                                cmd_addr        <= wdat[14:8];
+                                cmd_endp        <= wdat[19:16];
+                                cmd_tx_len      <= (wdat[29:20] > 10'(MAX_PKT_BYTES)) ? 10'(MAX_PKT_BYTES) : wdat[29:20];
+                                cmd_pending     <= 1'b1;
+                                hl_done         <= 1'b0;
+                                hl_timeout_err  <= 1'b0;
+                            end
+                        end
+                        6'h04: begin // HOST_TIMEOUT (0x10)
+                            for (int b = 0; b < 4; b++) begin
+                                if (wstrb[b]) resp_timeout_cycles[b*8 +: 8] <= wdat[b*8 +: 8];
+                            end
+                        end
+                        default: begin
+                            if (waddr[7:6] == 2'b01 && !sw_cmd_busy) begin // Legacy TX_BUF alias (0x040..0x07C)
+                                tx_buf_we    <= 1'b1;
+                                tx_buf_waddr <= {3'd0, waddr[5:2]};
+                                tx_buf_wdata <= wdat;
+                                tx_buf_wstrb <= wstrb;
+                            end
+                        end
+                    endcase
+                end
             end
 
             // -----------------------------------------------------------------
@@ -591,6 +709,9 @@ module caliptra_fpga_ulpi_host #(
                 dev_pkt_received <= 1'b0;
                 dev_pkt_crc_err  <= 1'b0;
                 rx_crc16         <= 16'hffff;
+                rx_pid           <= 4'h0;
+                rx_len           <= 10'd0;
+                ll_tx_is_data    <= 1'b0;
                 cur_linestate    <= 2'b01;
                 ulpi_func_ctrl   <= 8'h41;
                 ulpi_ifc_ctrl    <= 8'h00;
@@ -645,7 +766,7 @@ module caliptra_fpga_ulpi_host #(
                             end else if (ulpi_txdata_i[7:4] == 4'b0100) begin
                                 // PID Packet TX (Handshake or DATA0/1)
                                 rx_pid          <= ulpi_txdata_i[3:0];
-                                rx_raw_cnt      <= 7'd0;
+                                rx_raw_cnt      <= 10'd0;
                                 rx_crc16        <= 16'hffff;
                                 dev_pkt_crc_err <= 1'b0;
                                 if ((ulpi_txdata_i[1:0] == 2'b11) && (RX_PID_STARTUP_CYC > 0)) begin
@@ -669,7 +790,7 @@ module caliptra_fpga_ulpi_host #(
                             ll_state      <= LL_TX_RXCMD_1;
                         end else if (ll_req_txpkt) begin
                             ll_req_txpkt  <= 1'b0;
-                            ll_tx_idx     <= 7'd0;
+                            ll_tx_idx     <= 10'd0;
                             ulpi_dir_o    <= 1'b1;
                             ulpi_nxt_o    <= 1'b1;
                             ulpi_rxdata_o <= 8'h00; // Turnaround cycle
@@ -910,7 +1031,8 @@ module caliptra_fpga_ulpi_host #(
                     LL_PKT_RX_PID_WAIT: begin
                         if (ulpi_stp_i) begin
                             ulpi_nxt_o       <= 1'b0;
-                            rx_len           <= 8'd0;
+                            rx_len           <= 10'd0;
+                            dev_pkt_crc_err  <= (rx_pid == PID_NIB_DATA0) || (rx_pid == PID_NIB_DATA1);
                             dev_pkt_received <= 1'b1;
                             ll_state         <= LL_IDLE;
                         end else if (ll_pace_cnt == 5'd0) begin
@@ -926,7 +1048,8 @@ module caliptra_fpga_ulpi_host #(
                         // Cycle where usb_pie sees txready=1 on PID byte
                         if (ulpi_stp_i) begin
                             ulpi_nxt_o       <= 1'b0;
-                            rx_len           <= 8'd0;
+                            rx_len           <= 10'd0;
+                            dev_pkt_crc_err  <= (rx_pid == PID_NIB_DATA0) || (rx_pid == PID_NIB_DATA1);
                             dev_pkt_received <= 1'b1;
                             ll_state         <= LL_IDLE;
                         end else if (BYTE_PACE_WAIT_CYC > 0) begin
@@ -942,23 +1065,29 @@ module caliptra_fpga_ulpi_host #(
                     LL_PKT_RX_DATA: begin
                         if (ulpi_stp_i) begin
                             ulpi_nxt_o       <= 1'b0;
-                            rx_len           <= (rx_raw_cnt >= 7'd2) ? {1'b0, rx_raw_cnt - 7'd2} : 8'd0;
-                            dev_pkt_crc_err  <= (rx_raw_cnt < 7'd2) || (rx_crc16 != CRC16_RESIDUAL_OK);
+                            if (rx_raw_cnt >= 10'd2) begin
+                                rx_len <= ((rx_raw_cnt - 10'd2) > 10'(MAX_PKT_BYTES))
+                                          ? 10'(MAX_PKT_BYTES) : (rx_raw_cnt - 10'd2);
+                            end else begin
+                                rx_len <= 10'd0;
+                            end
+                            dev_pkt_crc_err  <= (rx_raw_cnt < 10'd2) ||
+                                                (rx_raw_cnt > 10'(MAX_PKT_BYTES + 2)) ||
+                                                (rx_crc16 != CRC16_RESIDUAL_OK);
                             dev_pkt_received <= 1'b1;
                             ll_state         <= LL_IDLE;
                         end else if (ulpi_nxt_o) begin
-                            // Capture into a small staging register; the 16x32
+                            // Capture into a small staging register; the 128x32
                             // rx_buf write happens one cycle later so the
-                            // device -> host ULPI path does not fan out into
-                            // 512 clock enables at 60 MHz.
-                            if (rx_raw_cnt < 7'd64) begin
+                            // device -> host ULPI path stays short at 60 MHz.
+                            if (rx_raw_cnt < 10'(MAX_PKT_BYTES)) begin
                                 rx_cap_valid <= 1'b1;
                                 rx_cap_byte  <= ulpi_txdata_i;
-                                rx_cap_idx   <= rx_raw_cnt[5:0];
+                                rx_cap_idx   <= rx_raw_cnt[8:0];
                             end
                             rx_crc16 <= step_crc16(ulpi_txdata_i, rx_crc16);
-                            if (rx_raw_cnt < 7'd67) begin
-                                rx_raw_cnt <= rx_raw_cnt + 7'd1;
+                            if (rx_raw_cnt < 10'(MAX_PKT_BYTES + 3)) begin
+                                rx_raw_cnt <= rx_raw_cnt + 10'd1;
                             end
                             if (BYTE_PACE_WAIT_CYC > 0) begin
                                 ulpi_nxt_o  <= 1'b0;
@@ -1003,8 +1132,8 @@ module caliptra_fpga_ulpi_host #(
                     LL_TX_PKT_TURN: begin
                         ulpi_dir_o    <= 1'b1;
                         ulpi_nxt_o    <= 1'b1;
-                        ulpi_rxdata_o <= ll_tx_pkt[0];
-                        ll_tx_idx     <= 7'd1;
+                        ulpi_rxdata_o <= ll_tx_hdr[0];
+                        ll_tx_idx     <= 10'd1;
                         ll_state      <= LL_TX_PKT_BYTE;
                     end
 
@@ -1025,8 +1154,8 @@ module caliptra_fpga_ulpi_host #(
                         end else begin
                             ulpi_dir_o    <= 1'b1;
                             ulpi_nxt_o    <= 1'b1;
-                            ulpi_rxdata_o <= ll_tx_pkt[ll_tx_idx];
-                            ll_tx_idx     <= ll_tx_idx + 7'd1;
+                            ulpi_rxdata_o <= ll_tx_byte_next;
+                            ll_tx_idx     <= ll_tx_idx + 10'd1;
                         end
                     end
 
@@ -1034,8 +1163,8 @@ module caliptra_fpga_ulpi_host #(
                         if (ll_pace_cnt == 5'd0) begin
                             ulpi_dir_o    <= 1'b1;
                             ulpi_nxt_o    <= 1'b1;
-                            ulpi_rxdata_o <= ll_tx_pkt[ll_tx_idx];
-                            ll_tx_idx     <= ll_tx_idx + 7'd1;
+                            ulpi_rxdata_o <= ll_tx_byte_next;
+                            ll_tx_idx     <= ll_tx_idx + 10'd1;
                             ll_state      <= LL_TX_PKT_BYTE;
                         end else begin
                             ulpi_dir_o    <= 1'b1;
@@ -1081,19 +1210,18 @@ module caliptra_fpga_ulpi_host #(
                                     hl_state      <= HL_POST_GAP;
                                 end
                                 OP_SETUP, OP_OUT: begin
-                                    crc_idx   <= 7'd0;
+                                    crc_idx   <= 10'd0;
                                     crc16_acc <= 16'hffff;
-                                    ll_tx_pkt[0] <= (cmd_op == OP_SETUP) ? PID_BYTE_DATA0 :
-                                                    (cmd_data_toggle ? PID_BYTE_DATA1 : PID_BYTE_DATA0);
                                     hl_state  <= HL_PREP_CRC;
                                 end
                                 OP_IN: begin
                                     automatic logic [10:0] tok11 = {cmd_endp, cmd_addr};
                                     automatic logic [4:0]  c5    = calc_crc5(tok11);
-                                    ll_tx_pkt[0]     <= PID_BYTE_IN;
-                                    ll_tx_pkt[1]     <= tok11[7:0];
-                                    ll_tx_pkt[2]     <= {c5, tok11[10:8]};
-                                    ll_tx_len        <= 7'd3;
+                                    ll_tx_is_data    <= 1'b0;
+                                    ll_tx_hdr[0]     <= PID_BYTE_IN;
+                                    ll_tx_hdr[1]     <= tok11[7:0];
+                                    ll_tx_hdr[2]     <= {c5, tok11[10:8]};
+                                    ll_tx_len        <= 10'd3;
                                     dev_pkt_received <= 1'b0;
                                     ll_req_txpkt     <= 1'b1;
                                     hl_state         <= HL_XFER_SEND_TOK;
@@ -1108,10 +1236,11 @@ module caliptra_fpga_ulpi_host #(
                             sof_timer     <= 32'd0;
                             sof_frame_num <= sof_frame_num + 11'd1;
                             sof_count     <= sof_count + 16'd1;
-                            ll_tx_pkt[0]  <= PID_BYTE_SOF;
-                            ll_tx_pkt[1]  <= sof_frame_num[7:0];
-                            ll_tx_pkt[2]  <= {sc5, sof_frame_num[10:8]};
-                            ll_tx_len     <= 7'd3;
+                            ll_tx_is_data <= 1'b0;
+                            ll_tx_hdr[0]  <= PID_BYTE_SOF;
+                            ll_tx_hdr[1]  <= sof_frame_num[7:0];
+                            ll_tx_hdr[2]  <= {sc5, sof_frame_num[10:8]};
+                            ll_tx_len     <= 10'd3;
                             ll_req_txpkt  <= 1'b1;
                             hl_state      <= HL_AUTO_SOF;
                         end
@@ -1203,16 +1332,16 @@ module caliptra_fpga_ulpi_host #(
                     // --- Sequential CRC16 Preparation & SETUP/OUT/IN ---
                     HL_PREP_CRC: begin
                         if (crc_idx < cmd_tx_len) begin
-                            automatic logic [7:0] b = get_tx_byte(crc_idx);
-                            crc16_acc <= step_crc16(b, crc16_acc);
-                            crc_idx   <= crc_idx + 7'd1;
+                            crc16_acc <= step_crc16(tx_buf_rd_byte, crc16_acc);
+                            crc_idx   <= crc_idx + 10'd1;
                         end else begin
                             automatic logic [10:0] tok11 = {cmd_endp, cmd_addr};
                             automatic logic [4:0]  c5    = calc_crc5(tok11);
-                            ll_tx_pkt[0]     <= (cmd_op == OP_SETUP) ? PID_BYTE_SETUP : PID_BYTE_OUT;
-                            ll_tx_pkt[1]     <= tok11[7:0];
-                            ll_tx_pkt[2]     <= {c5, tok11[10:8]};
-                            ll_tx_len        <= 7'd3;
+                            ll_tx_is_data    <= 1'b0;
+                            ll_tx_hdr[0]     <= (cmd_op == OP_SETUP) ? PID_BYTE_SETUP : PID_BYTE_OUT;
+                            ll_tx_hdr[1]     <= tok11[7:0];
+                            ll_tx_hdr[2]     <= {c5, tok11[10:8]};
+                            ll_tx_len        <= 10'd3;
                             dev_pkt_received <= 1'b0;
                             ll_req_txpkt     <= 1'b1;
                             hl_state         <= HL_XFER_SEND_TOK;
@@ -1225,19 +1354,15 @@ module caliptra_fpga_ulpi_host #(
                                 hl_timer <= resp_timeout_cycles;
                                 hl_state <= HL_XFER_WAIT_RESP;
                             end else begin
-                                // Populate ll_tx_pkt with PID + TX_BUF[0..cmd_tx_len-1] + precomputed CRC16!
-                                ll_tx_pkt[0] <= (cmd_op == OP_SETUP) ? PID_BYTE_DATA0 :
-                                                (cmd_data_toggle ? PID_BYTE_DATA1 : PID_BYTE_DATA0);
-                                for (int i = 0; i < 64; i++) begin
-                                    if (i < int'(cmd_tx_len)) begin
-                                        ll_tx_pkt[1 + i] <= tx_buf[i >> 2][((i & 3) * 8) +: 8];
-                                    end
-                                end
-                                ll_tx_pkt[7'd1 + cmd_tx_len] <= ~bit_rev8(crc16_acc[15:8]);
-                                ll_tx_pkt[7'd2 + cmd_tx_len] <= ~bit_rev8(crc16_acc[7:0]);
-                                ll_tx_len                    <= cmd_tx_len + 7'd3;
-                                hl_timer                     <= TOK_TO_DATA_GAP_CYC; // > epinfo_valid latency, < HS turnaround (96)
-                                hl_state                     <= HL_XFER_TOK_GAP;
+                                // Stream DATA packet directly from tx_buf with PID + precomputed CRC16.
+                                ll_tx_is_data <= 1'b1;
+                                ll_tx_hdr[0]  <= (cmd_op == OP_SETUP) ? PID_BYTE_DATA0 :
+                                                 (cmd_data_toggle ? PID_BYTE_DATA1 : PID_BYTE_DATA0);
+                                ll_tx_crc0    <= ~bit_rev8(crc16_acc[15:8]);
+                                ll_tx_crc1    <= ~bit_rev8(crc16_acc[7:0]);
+                                ll_tx_len     <= cmd_tx_len + 10'd3;
+                                hl_timer      <= TOK_TO_DATA_GAP_CYC; // > epinfo_valid latency, < HS turnaround (96)
+                                hl_state      <= HL_XFER_TOK_GAP;
                             end
                         end
                     end
@@ -1287,10 +1412,11 @@ module caliptra_fpga_ulpi_host #(
 
                     HL_IN_PRE_ACK_GAP: begin
                         if (hl_timer == 32'd0) begin
-                            ll_tx_pkt[0] <= PID_BYTE_ACK;
-                            ll_tx_len    <= 7'd1;
-                            ll_req_txpkt <= 1'b1;
-                            hl_state     <= HL_IN_SEND_ACK;
+                            ll_tx_is_data <= 1'b0;
+                            ll_tx_hdr[0]  <= PID_BYTE_ACK;
+                            ll_tx_len     <= 10'd1;
+                            ll_req_txpkt  <= 1'b1;
+                            hl_state      <= HL_IN_SEND_ACK;
                         end else begin
                             hl_timer <= hl_timer - 32'd1;
                         end
