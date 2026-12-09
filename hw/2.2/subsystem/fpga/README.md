@@ -90,6 +90,14 @@ RTL, RDL, C maps, and documentation under `caliptra_build/rom_patch_fuses`.
 The logical OTP grows from 4 KiB to 16 KiB to match the existing FPGA OTP backing
 RAM. The subsystem checkout and its generated files are not modified.
 
+For CI, dispatch **FPGA Bitstream build** with variant
+`subsystem-2.2-segmented`, `include_standard=false`, and `rom_patch_fuses=true`.
+The workflow supplies the `ROM_PATCH_FUSES` environment variable, installs the
+generator dependencies in an isolated environment, and uploads the generated
+maps with the bitstream artifacts. These opt-in bundles are not published as
+standard bitstreams. Explicit `-tclargs ROM_PATCH_FUSES=...` takes precedence
+over the environment variable.
+
 Install the pinned generator's dependencies in the Python environment used by
 Vivado before enabling this option:
 

@@ -28,4 +28,5 @@ cp -- "$script_dir/rom_patch_fuses.yml" "$output_dir/"
 sed -i 's/depth: "2048"/depth: "8192"/' "$output_dir/$template"
 
 cd -- "$output_dir"
-PYTHONDONTWRITEBYTECODE=1 python3 "$generator" -f "$output_dir/rom_patch_fuses.yml"
+PYTHONDONTWRITEBYTECODE=1 "${ROM_PATCH_FUSES_PYTHON:-python3}" "$generator" \
+    -f "$output_dir/rom_patch_fuses.yml"

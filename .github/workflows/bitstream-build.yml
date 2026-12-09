@@ -42,6 +42,10 @@ on:
         description: Also build non-segmented VCK190 bitstreams
         type: boolean
         default: true
+      rom_patch_fuses:
+        description: Enable expanded ROM patch fuses for 2.2 subsystem builds (requires matching MCU software)
+        type: boolean
+        default: false
 
 jobs:
   setup:
@@ -84,8 +88,33 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.85.1
 
+      - name: Prepare ROM patch fuse generator
+        if: inputs.rom_patch_fuses && startsWith(matrix.variant, 'subsystem-2.2-')
+        run: |
+          git submodule update --init --recursive hw/2.2/caliptra-ss
+          python3 -m venv "$RUNNER_TEMP/rom-patch-fuses-venv"
+          "$RUNNER_TEMP/rom-patch-fuses-venv/bin/python3" -m pip install \
+            -r hw/2.2/caliptra-ss/tools/scripts/fuse_ctrl_script/requirements.txt
+          echo "ROM_PATCH_FUSES_PYTHON=$RUNNER_TEMP/rom-patch-fuses-venv/bin/python3" >> "$GITHUB_ENV"
+
       - name: Build bitstream
+        env:
+          ROM_PATCH_FUSES: ${{ inputs.rom_patch_fuses && 'TRUE' || 'FALSE' }}
         run: cargo run --manifest-path ci-tools/Cargo.toml -p caliptra-bitstream-downloader -- build --staging-dir "${{ runner.temp }}/bitstream" "${{ matrix.variant }}"
+
+      - name: Upload ROM patch fuse maps
+        if: inputs.rom_patch_fuses && startsWith(matrix.variant, 'subsystem-2.2-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: caliptra-rom-patch-fuses-${{ matrix.variant }}
+          path: |
+            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/rom_patch_fuses.yml
+            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/data
+            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/doc
+            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/rtl/otp_ctrl.rdl
+            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/integration/rtl
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Upload bitstream
         uses: actions/upload-artifact@v4
@@ -115,5 +144,5 @@ jobs:
 
       # Only published variants are uploaded to GCS by the runner post-job hook.
       - name: Clean up unpublished bundle
-        if: always() && matrix.publish == false
+        if: always() && (matrix.publish == false || inputs.rom_patch_fuses)
         run: rm -rf manifest-bundle

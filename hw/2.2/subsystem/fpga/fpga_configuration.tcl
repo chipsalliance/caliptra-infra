@@ -8,6 +8,9 @@ set ITRNG TRUE
 set CG_EN FALSE
 set RTL_VERSION latest
 set ROM_PATCH_FUSES FALSE
+if {[info exists ::env(ROM_PATCH_FUSES)]} {
+  set ROM_PATCH_FUSES $::env(ROM_PATCH_FUSES)
+}
 set BOARD VCK190
 set ITRNG TRUE
 set DEBUG FALSE
