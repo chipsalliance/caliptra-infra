@@ -78,6 +78,12 @@ This script provides a number of configuration options for features that can be 
 | CG_EN       | Removes FPGA optimizations and allows clock gating.
 | RTL_VERSION | Hardware revision directory under `hw/`. Use `latest` for the 2.2 core wrapper.
 | BOARD       | VCK190 or VMK180 (TODO: VMK180 not fully enabled)
+| CORE_CLK_MHZ=50 | Frequency of the core clock in MHz. Used when PL_CORE_CLK_WIZ is TRUE.
+| PL_CORE_CLK_WIZ=TRUE | Make the core clock with a Clocking Wizard in the PL, fed by pl0_ref_clk. A runtime PDI then sets the frequency. FALSE uses pl0_ref_clk as the core clock.
+| PS_PL0_CLK_MHZ=18 | Frequency of pl0_ref_clk from the PS. In a segmented build it must match the golden checkpoint.
+| PLACE_DIRECTIVE=Default | Placer directive.
+
+The build stops with an error if the routed design does not meet timing.
 
 The 2.2 core wrapper connects the existing entropy FIFO to TRNG source 0.
 Source 1 and dual-TRNG operation are disabled; the FIFO/register interface is unchanged.
