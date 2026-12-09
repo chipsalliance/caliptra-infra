@@ -1,0 +1,2065 @@
+--- a/src/fuse_ctrl/rtl/otp_ctrl_part_pkg.sv
++++ b/src/fuse_ctrl/rtl/otp_ctrl_part_pkg.sv
+@@ -26,7 +26,7 @@
+ 
+   parameter int NumVendorPkFuses = 16;
+   parameter int NumVendorSecretFuses = 16;
+-  parameter int NumVendorNonSecretFuses = 16;
++  parameter int NumVendorNonSecretFuses = 145;
+   parameter int NumRatchetSeedPartitions = 8;
+   parameter bit HasRatchetSeed = (NumRatchetSeedPartitions > 0);
+   
+@@ -154,7 +154,7 @@
+     // SW_TEST_UNLOCK_PARTITION
+     '{
+       variant:          Buffered,
+-      offset:           12'd0,
++      offset:           14'd0,
+       size:             72,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -171,7 +171,7 @@
+     // SECRET_MANUF_PARTITION
+     '{
+       variant:          Buffered,
+-      offset:           12'd72,
++      offset:           14'd72,
+       size:             80,
+       key_sel:          SecretManufKey,
+       secret:           1'b1,
+@@ -188,7 +188,7 @@
+     // SECRET_PROD_PARTITION_0
+     '{
+       variant:          Buffered,
+-      offset:           12'd152,
++      offset:           14'd152,
+       size:             24,
+       key_sel:          SecretProdKey0,
+       secret:           1'b1,
+@@ -205,7 +205,7 @@
+     // SECRET_PROD_PARTITION_1
+     '{
+       variant:          Buffered,
+-      offset:           12'd176,
++      offset:           14'd176,
+       size:             24,
+       key_sel:          SecretProdKey1,
+       secret:           1'b1,
+@@ -222,7 +222,7 @@
+     // SECRET_PROD_PARTITION_2
+     '{
+       variant:          Buffered,
+-      offset:           12'd200,
++      offset:           14'd200,
+       size:             24,
+       key_sel:          SecretProdKey2,
+       secret:           1'b1,
+@@ -239,7 +239,7 @@
+     // SECRET_PROD_PARTITION_3
+     '{
+       variant:          Buffered,
+-      offset:           12'd224,
++      offset:           14'd224,
+       size:             24,
+       key_sel:          SecretProdKey3,
+       secret:           1'b1,
+@@ -256,7 +256,7 @@
+     // SW_MANUF_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd248,
++      offset:           14'd248,
+       size:             520,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -273,7 +273,7 @@
+     // SECRET_LC_TRANSITION_PARTITION
+     '{
+       variant:          Buffered,
+-      offset:           12'd768,
++      offset:           14'd768,
+       size:             184,
+       key_sel:          SecretLifeCycleTransitionKey,
+       secret:           1'b1,
+@@ -290,7 +290,7 @@
+     // SVN_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd952,
++      offset:           14'd952,
+       size:             56,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -307,7 +307,7 @@
+     // VENDOR_TEST_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd1008,
++      offset:           14'd1008,
+       size:             64,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -324,7 +324,7 @@
+     // VENDOR_HASHES_MANUF_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd1072,
++      offset:           14'd1072,
+       size:             64,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -341,7 +341,7 @@
+     // VENDOR_HASHES_PROD_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd1136,
++      offset:           14'd1136,
+       size:             864,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -358,7 +358,7 @@
+     // VENDOR_REVOCATIONS_PROD_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd2000,
++      offset:           14'd2000,
+       size:             216,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -375,7 +375,7 @@
+     // VENDOR_SECRET_PROD_PARTITION
+     '{
+       variant:          Buffered,
+-      offset:           12'd2216,
++      offset:           14'd2216,
+       size:             528,
+       key_sel:          VendorSecretProdKey,
+       secret:           1'b1,
+@@ -392,8 +392,8 @@
+     // VENDOR_NON_SECRET_PROD_PARTITION
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd2744,
+-      size:             520,
++      offset:           14'd2744,
++      size:             4648,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+       sw_digest:        1'b1,
+@@ -409,7 +409,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_0
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3264,
++      offset:           14'd7392,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -426,7 +426,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_1
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3312,
++      offset:           14'd7440,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -443,7 +443,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_2
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3360,
++      offset:           14'd7488,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -460,7 +460,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_3
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3408,
++      offset:           14'd7536,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -477,7 +477,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_4
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3456,
++      offset:           14'd7584,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -494,7 +494,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_5
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3504,
++      offset:           14'd7632,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -511,7 +511,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_6
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3552,
++      offset:           14'd7680,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -528,7 +528,7 @@
+     // CPTRA_SS_LOCK_HEK_PROD_7
+     '{
+       variant:          Unbuffered,
+-      offset:           12'd3600,
++      offset:           14'd7728,
+       size:             48,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -545,7 +545,7 @@
+     // LIFE_CYCLE
+     '{
+       variant:          LifeCycle,
+-      offset:           12'd3648,
++      offset:           14'd7776,
+       size:             88,
+       key_sel:          key_sel_e'('0),
+       secret:           1'b0,
+@@ -735,7 +735,7 @@
+ 
+ 
+   // OTP invalid partition default for buffered partitions.
+-  parameter logic [29887:0] PartInvDefault = 29888'({
++  parameter logic [62911:0] PartInvDefault = 62912'({
+     704'({
+       320'h1149EFDC5F023299DFB44D70A9F906859E02C05185213FCF029CB3E62CE6FDDCBA7F6C9D2519EA1A,
+       384'h956AEADB13BAAA10D2336E399E5F1AEB58C2A1BA65D13A0FE39B01C95A626001CC969493D06CDB450C26A87F7BF58DDA
+@@ -780,11 +780,140 @@
+       64'h71400F1A2858655B,
+       256'h0
+     }),
+-    4160'({
++    37184'({
+       64'h8633C897599F66A1,
+       256'h0,
+       256'h0,
+       256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
++      256'h0,
+       256'h0,
+       256'h0,
+       256'h0,
+--- a/src/fuse_ctrl/rtl/otp_ctrl_reg_pkg.sv
++++ b/src/fuse_ctrl/rtl/otp_ctrl_reg_pkg.sv
+@@ -19,11 +19,11 @@
+ 
+   // Param list
+   parameter int NumSramKeyReqSlots = 4;
+-  parameter int OtpByteAddrWidth = 12;
++  parameter int OtpByteAddrWidth = 14;
+   parameter int NumErrorEntries = 26;
+   parameter int NumDaiWords = 2;
+   parameter int NumDigestWords = 2;
+-  parameter int NumSwCfgWindowWords = 1024;
++  parameter int NumSwCfgWindowWords = 4096;
+   parameter int NumPart = 24;
+   parameter int NumPartUnbuf = 15;
+   parameter int NumPartBuf = 9;
+@@ -370,7 +370,7 @@
+   parameter int VendorSecretProdPartitionZerOffset = 2736;
+   parameter int VendorSecretProdPartitionZerSize = 8;
+   parameter int VendorNonSecretProdPartitionOffset = 2744;
+-  parameter int VendorNonSecretProdPartitionSize = 520;
++  parameter int VendorNonSecretProdPartitionSize = 4648;
+   parameter int CptraSsVendorSpecificNonSecretFuse0Offset = 2744;
+   parameter int CptraSsVendorSpecificNonSecretFuse0Size = 32;
+   parameter int CptraSsVendorSpecificNonSecretFuse1Offset = 2776;
+@@ -403,82 +403,340 @@
+   parameter int CptraSsVendorSpecificNonSecretFuse14Size = 32;
+   parameter int CptraSsVendorSpecificNonSecretFuse15Offset = 3224;
+   parameter int CptraSsVendorSpecificNonSecretFuse15Size = 32;
+-  parameter int VendorNonSecretProdPartitionDigestOffset = 3256;
++  parameter int CptraSsVendorSpecificNonSecretFuse16Offset = 3256;
++  parameter int CptraSsVendorSpecificNonSecretFuse16Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse17Offset = 3288;
++  parameter int CptraSsVendorSpecificNonSecretFuse17Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse18Offset = 3320;
++  parameter int CptraSsVendorSpecificNonSecretFuse18Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse19Offset = 3352;
++  parameter int CptraSsVendorSpecificNonSecretFuse19Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse20Offset = 3384;
++  parameter int CptraSsVendorSpecificNonSecretFuse20Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse21Offset = 3416;
++  parameter int CptraSsVendorSpecificNonSecretFuse21Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse22Offset = 3448;
++  parameter int CptraSsVendorSpecificNonSecretFuse22Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse23Offset = 3480;
++  parameter int CptraSsVendorSpecificNonSecretFuse23Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse24Offset = 3512;
++  parameter int CptraSsVendorSpecificNonSecretFuse24Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse25Offset = 3544;
++  parameter int CptraSsVendorSpecificNonSecretFuse25Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse26Offset = 3576;
++  parameter int CptraSsVendorSpecificNonSecretFuse26Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse27Offset = 3608;
++  parameter int CptraSsVendorSpecificNonSecretFuse27Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse28Offset = 3640;
++  parameter int CptraSsVendorSpecificNonSecretFuse28Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse29Offset = 3672;
++  parameter int CptraSsVendorSpecificNonSecretFuse29Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse30Offset = 3704;
++  parameter int CptraSsVendorSpecificNonSecretFuse30Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse31Offset = 3736;
++  parameter int CptraSsVendorSpecificNonSecretFuse31Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse32Offset = 3768;
++  parameter int CptraSsVendorSpecificNonSecretFuse32Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse33Offset = 3800;
++  parameter int CptraSsVendorSpecificNonSecretFuse33Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse34Offset = 3832;
++  parameter int CptraSsVendorSpecificNonSecretFuse34Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse35Offset = 3864;
++  parameter int CptraSsVendorSpecificNonSecretFuse35Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse36Offset = 3896;
++  parameter int CptraSsVendorSpecificNonSecretFuse36Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse37Offset = 3928;
++  parameter int CptraSsVendorSpecificNonSecretFuse37Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse38Offset = 3960;
++  parameter int CptraSsVendorSpecificNonSecretFuse38Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse39Offset = 3992;
++  parameter int CptraSsVendorSpecificNonSecretFuse39Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse40Offset = 4024;
++  parameter int CptraSsVendorSpecificNonSecretFuse40Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse41Offset = 4056;
++  parameter int CptraSsVendorSpecificNonSecretFuse41Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse42Offset = 4088;
++  parameter int CptraSsVendorSpecificNonSecretFuse42Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse43Offset = 4120;
++  parameter int CptraSsVendorSpecificNonSecretFuse43Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse44Offset = 4152;
++  parameter int CptraSsVendorSpecificNonSecretFuse44Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse45Offset = 4184;
++  parameter int CptraSsVendorSpecificNonSecretFuse45Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse46Offset = 4216;
++  parameter int CptraSsVendorSpecificNonSecretFuse46Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse47Offset = 4248;
++  parameter int CptraSsVendorSpecificNonSecretFuse47Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse48Offset = 4280;
++  parameter int CptraSsVendorSpecificNonSecretFuse48Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse49Offset = 4312;
++  parameter int CptraSsVendorSpecificNonSecretFuse49Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse50Offset = 4344;
++  parameter int CptraSsVendorSpecificNonSecretFuse50Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse51Offset = 4376;
++  parameter int CptraSsVendorSpecificNonSecretFuse51Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse52Offset = 4408;
++  parameter int CptraSsVendorSpecificNonSecretFuse52Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse53Offset = 4440;
++  parameter int CptraSsVendorSpecificNonSecretFuse53Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse54Offset = 4472;
++  parameter int CptraSsVendorSpecificNonSecretFuse54Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse55Offset = 4504;
++  parameter int CptraSsVendorSpecificNonSecretFuse55Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse56Offset = 4536;
++  parameter int CptraSsVendorSpecificNonSecretFuse56Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse57Offset = 4568;
++  parameter int CptraSsVendorSpecificNonSecretFuse57Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse58Offset = 4600;
++  parameter int CptraSsVendorSpecificNonSecretFuse58Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse59Offset = 4632;
++  parameter int CptraSsVendorSpecificNonSecretFuse59Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse60Offset = 4664;
++  parameter int CptraSsVendorSpecificNonSecretFuse60Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse61Offset = 4696;
++  parameter int CptraSsVendorSpecificNonSecretFuse61Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse62Offset = 4728;
++  parameter int CptraSsVendorSpecificNonSecretFuse62Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse63Offset = 4760;
++  parameter int CptraSsVendorSpecificNonSecretFuse63Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse64Offset = 4792;
++  parameter int CptraSsVendorSpecificNonSecretFuse64Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse65Offset = 4824;
++  parameter int CptraSsVendorSpecificNonSecretFuse65Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse66Offset = 4856;
++  parameter int CptraSsVendorSpecificNonSecretFuse66Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse67Offset = 4888;
++  parameter int CptraSsVendorSpecificNonSecretFuse67Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse68Offset = 4920;
++  parameter int CptraSsVendorSpecificNonSecretFuse68Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse69Offset = 4952;
++  parameter int CptraSsVendorSpecificNonSecretFuse69Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse70Offset = 4984;
++  parameter int CptraSsVendorSpecificNonSecretFuse70Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse71Offset = 5016;
++  parameter int CptraSsVendorSpecificNonSecretFuse71Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse72Offset = 5048;
++  parameter int CptraSsVendorSpecificNonSecretFuse72Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse73Offset = 5080;
++  parameter int CptraSsVendorSpecificNonSecretFuse73Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse74Offset = 5112;
++  parameter int CptraSsVendorSpecificNonSecretFuse74Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse75Offset = 5144;
++  parameter int CptraSsVendorSpecificNonSecretFuse75Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse76Offset = 5176;
++  parameter int CptraSsVendorSpecificNonSecretFuse76Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse77Offset = 5208;
++  parameter int CptraSsVendorSpecificNonSecretFuse77Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse78Offset = 5240;
++  parameter int CptraSsVendorSpecificNonSecretFuse78Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse79Offset = 5272;
++  parameter int CptraSsVendorSpecificNonSecretFuse79Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse80Offset = 5304;
++  parameter int CptraSsVendorSpecificNonSecretFuse80Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse81Offset = 5336;
++  parameter int CptraSsVendorSpecificNonSecretFuse81Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse82Offset = 5368;
++  parameter int CptraSsVendorSpecificNonSecretFuse82Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse83Offset = 5400;
++  parameter int CptraSsVendorSpecificNonSecretFuse83Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse84Offset = 5432;
++  parameter int CptraSsVendorSpecificNonSecretFuse84Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse85Offset = 5464;
++  parameter int CptraSsVendorSpecificNonSecretFuse85Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse86Offset = 5496;
++  parameter int CptraSsVendorSpecificNonSecretFuse86Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse87Offset = 5528;
++  parameter int CptraSsVendorSpecificNonSecretFuse87Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse88Offset = 5560;
++  parameter int CptraSsVendorSpecificNonSecretFuse88Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse89Offset = 5592;
++  parameter int CptraSsVendorSpecificNonSecretFuse89Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse90Offset = 5624;
++  parameter int CptraSsVendorSpecificNonSecretFuse90Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse91Offset = 5656;
++  parameter int CptraSsVendorSpecificNonSecretFuse91Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse92Offset = 5688;
++  parameter int CptraSsVendorSpecificNonSecretFuse92Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse93Offset = 5720;
++  parameter int CptraSsVendorSpecificNonSecretFuse93Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse94Offset = 5752;
++  parameter int CptraSsVendorSpecificNonSecretFuse94Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse95Offset = 5784;
++  parameter int CptraSsVendorSpecificNonSecretFuse95Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse96Offset = 5816;
++  parameter int CptraSsVendorSpecificNonSecretFuse96Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse97Offset = 5848;
++  parameter int CptraSsVendorSpecificNonSecretFuse97Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse98Offset = 5880;
++  parameter int CptraSsVendorSpecificNonSecretFuse98Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse99Offset = 5912;
++  parameter int CptraSsVendorSpecificNonSecretFuse99Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse100Offset = 5944;
++  parameter int CptraSsVendorSpecificNonSecretFuse100Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse101Offset = 5976;
++  parameter int CptraSsVendorSpecificNonSecretFuse101Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse102Offset = 6008;
++  parameter int CptraSsVendorSpecificNonSecretFuse102Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse103Offset = 6040;
++  parameter int CptraSsVendorSpecificNonSecretFuse103Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse104Offset = 6072;
++  parameter int CptraSsVendorSpecificNonSecretFuse104Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse105Offset = 6104;
++  parameter int CptraSsVendorSpecificNonSecretFuse105Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse106Offset = 6136;
++  parameter int CptraSsVendorSpecificNonSecretFuse106Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse107Offset = 6168;
++  parameter int CptraSsVendorSpecificNonSecretFuse107Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse108Offset = 6200;
++  parameter int CptraSsVendorSpecificNonSecretFuse108Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse109Offset = 6232;
++  parameter int CptraSsVendorSpecificNonSecretFuse109Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse110Offset = 6264;
++  parameter int CptraSsVendorSpecificNonSecretFuse110Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse111Offset = 6296;
++  parameter int CptraSsVendorSpecificNonSecretFuse111Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse112Offset = 6328;
++  parameter int CptraSsVendorSpecificNonSecretFuse112Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse113Offset = 6360;
++  parameter int CptraSsVendorSpecificNonSecretFuse113Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse114Offset = 6392;
++  parameter int CptraSsVendorSpecificNonSecretFuse114Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse115Offset = 6424;
++  parameter int CptraSsVendorSpecificNonSecretFuse115Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse116Offset = 6456;
++  parameter int CptraSsVendorSpecificNonSecretFuse116Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse117Offset = 6488;
++  parameter int CptraSsVendorSpecificNonSecretFuse117Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse118Offset = 6520;
++  parameter int CptraSsVendorSpecificNonSecretFuse118Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse119Offset = 6552;
++  parameter int CptraSsVendorSpecificNonSecretFuse119Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse120Offset = 6584;
++  parameter int CptraSsVendorSpecificNonSecretFuse120Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse121Offset = 6616;
++  parameter int CptraSsVendorSpecificNonSecretFuse121Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse122Offset = 6648;
++  parameter int CptraSsVendorSpecificNonSecretFuse122Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse123Offset = 6680;
++  parameter int CptraSsVendorSpecificNonSecretFuse123Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse124Offset = 6712;
++  parameter int CptraSsVendorSpecificNonSecretFuse124Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse125Offset = 6744;
++  parameter int CptraSsVendorSpecificNonSecretFuse125Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse126Offset = 6776;
++  parameter int CptraSsVendorSpecificNonSecretFuse126Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse127Offset = 6808;
++  parameter int CptraSsVendorSpecificNonSecretFuse127Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse128Offset = 6840;
++  parameter int CptraSsVendorSpecificNonSecretFuse128Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse129Offset = 6872;
++  parameter int CptraSsVendorSpecificNonSecretFuse129Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse130Offset = 6904;
++  parameter int CptraSsVendorSpecificNonSecretFuse130Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse131Offset = 6936;
++  parameter int CptraSsVendorSpecificNonSecretFuse131Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse132Offset = 6968;
++  parameter int CptraSsVendorSpecificNonSecretFuse132Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse133Offset = 7000;
++  parameter int CptraSsVendorSpecificNonSecretFuse133Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse134Offset = 7032;
++  parameter int CptraSsVendorSpecificNonSecretFuse134Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse135Offset = 7064;
++  parameter int CptraSsVendorSpecificNonSecretFuse135Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse136Offset = 7096;
++  parameter int CptraSsVendorSpecificNonSecretFuse136Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse137Offset = 7128;
++  parameter int CptraSsVendorSpecificNonSecretFuse137Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse138Offset = 7160;
++  parameter int CptraSsVendorSpecificNonSecretFuse138Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse139Offset = 7192;
++  parameter int CptraSsVendorSpecificNonSecretFuse139Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse140Offset = 7224;
++  parameter int CptraSsVendorSpecificNonSecretFuse140Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse141Offset = 7256;
++  parameter int CptraSsVendorSpecificNonSecretFuse141Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse142Offset = 7288;
++  parameter int CptraSsVendorSpecificNonSecretFuse142Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse143Offset = 7320;
++  parameter int CptraSsVendorSpecificNonSecretFuse143Size = 32;
++  parameter int CptraSsVendorSpecificNonSecretFuse144Offset = 7352;
++  parameter int CptraSsVendorSpecificNonSecretFuse144Size = 32;
++  parameter int VendorNonSecretProdPartitionDigestOffset = 7384;
+   parameter int VendorNonSecretProdPartitionDigestSize = 8;
+-  parameter int CptraSsLockHekProd0Offset = 3264;
++  parameter int CptraSsLockHekProd0Offset = 7392;
+   parameter int CptraSsLockHekProd0Size = 48;
+-  parameter int CptraSsLockHekProd0RatchetSeedOffset = 3264;
++  parameter int CptraSsLockHekProd0RatchetSeedOffset = 7392;
+   parameter int CptraSsLockHekProd0RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd0DigestOffset = 3296;
++  parameter int CptraSsLockHekProd0DigestOffset = 7424;
+   parameter int CptraSsLockHekProd0DigestSize = 8;
+-  parameter int CptraSsLockHekProd0ZerOffset = 3304;
++  parameter int CptraSsLockHekProd0ZerOffset = 7432;
+   parameter int CptraSsLockHekProd0ZerSize = 8;
+-  parameter int CptraSsLockHekProd1Offset = 3312;
++  parameter int CptraSsLockHekProd1Offset = 7440;
+   parameter int CptraSsLockHekProd1Size = 48;
+-  parameter int CptraSsLockHekProd1RatchetSeedOffset = 3312;
++  parameter int CptraSsLockHekProd1RatchetSeedOffset = 7440;
+   parameter int CptraSsLockHekProd1RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd1DigestOffset = 3344;
++  parameter int CptraSsLockHekProd1DigestOffset = 7472;
+   parameter int CptraSsLockHekProd1DigestSize = 8;
+-  parameter int CptraSsLockHekProd1ZerOffset = 3352;
++  parameter int CptraSsLockHekProd1ZerOffset = 7480;
+   parameter int CptraSsLockHekProd1ZerSize = 8;
+-  parameter int CptraSsLockHekProd2Offset = 3360;
++  parameter int CptraSsLockHekProd2Offset = 7488;
+   parameter int CptraSsLockHekProd2Size = 48;
+-  parameter int CptraSsLockHekProd2RatchetSeedOffset = 3360;
++  parameter int CptraSsLockHekProd2RatchetSeedOffset = 7488;
+   parameter int CptraSsLockHekProd2RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd2DigestOffset = 3392;
++  parameter int CptraSsLockHekProd2DigestOffset = 7520;
+   parameter int CptraSsLockHekProd2DigestSize = 8;
+-  parameter int CptraSsLockHekProd2ZerOffset = 3400;
++  parameter int CptraSsLockHekProd2ZerOffset = 7528;
+   parameter int CptraSsLockHekProd2ZerSize = 8;
+-  parameter int CptraSsLockHekProd3Offset = 3408;
++  parameter int CptraSsLockHekProd3Offset = 7536;
+   parameter int CptraSsLockHekProd3Size = 48;
+-  parameter int CptraSsLockHekProd3RatchetSeedOffset = 3408;
++  parameter int CptraSsLockHekProd3RatchetSeedOffset = 7536;
+   parameter int CptraSsLockHekProd3RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd3DigestOffset = 3440;
++  parameter int CptraSsLockHekProd3DigestOffset = 7568;
+   parameter int CptraSsLockHekProd3DigestSize = 8;
+-  parameter int CptraSsLockHekProd3ZerOffset = 3448;
++  parameter int CptraSsLockHekProd3ZerOffset = 7576;
+   parameter int CptraSsLockHekProd3ZerSize = 8;
+-  parameter int CptraSsLockHekProd4Offset = 3456;
++  parameter int CptraSsLockHekProd4Offset = 7584;
+   parameter int CptraSsLockHekProd4Size = 48;
+-  parameter int CptraSsLockHekProd4RatchetSeedOffset = 3456;
++  parameter int CptraSsLockHekProd4RatchetSeedOffset = 7584;
+   parameter int CptraSsLockHekProd4RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd4DigestOffset = 3488;
++  parameter int CptraSsLockHekProd4DigestOffset = 7616;
+   parameter int CptraSsLockHekProd4DigestSize = 8;
+-  parameter int CptraSsLockHekProd4ZerOffset = 3496;
++  parameter int CptraSsLockHekProd4ZerOffset = 7624;
+   parameter int CptraSsLockHekProd4ZerSize = 8;
+-  parameter int CptraSsLockHekProd5Offset = 3504;
++  parameter int CptraSsLockHekProd5Offset = 7632;
+   parameter int CptraSsLockHekProd5Size = 48;
+-  parameter int CptraSsLockHekProd5RatchetSeedOffset = 3504;
++  parameter int CptraSsLockHekProd5RatchetSeedOffset = 7632;
+   parameter int CptraSsLockHekProd5RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd5DigestOffset = 3536;
++  parameter int CptraSsLockHekProd5DigestOffset = 7664;
+   parameter int CptraSsLockHekProd5DigestSize = 8;
+-  parameter int CptraSsLockHekProd5ZerOffset = 3544;
++  parameter int CptraSsLockHekProd5ZerOffset = 7672;
+   parameter int CptraSsLockHekProd5ZerSize = 8;
+-  parameter int CptraSsLockHekProd6Offset = 3552;
++  parameter int CptraSsLockHekProd6Offset = 7680;
+   parameter int CptraSsLockHekProd6Size = 48;
+-  parameter int CptraSsLockHekProd6RatchetSeedOffset = 3552;
++  parameter int CptraSsLockHekProd6RatchetSeedOffset = 7680;
+   parameter int CptraSsLockHekProd6RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd6DigestOffset = 3584;
++  parameter int CptraSsLockHekProd6DigestOffset = 7712;
+   parameter int CptraSsLockHekProd6DigestSize = 8;
+-  parameter int CptraSsLockHekProd6ZerOffset = 3592;
++  parameter int CptraSsLockHekProd6ZerOffset = 7720;
+   parameter int CptraSsLockHekProd6ZerSize = 8;
+-  parameter int CptraSsLockHekProd7Offset = 3600;
++  parameter int CptraSsLockHekProd7Offset = 7728;
+   parameter int CptraSsLockHekProd7Size = 48;
+-  parameter int CptraSsLockHekProd7RatchetSeedOffset = 3600;
++  parameter int CptraSsLockHekProd7RatchetSeedOffset = 7728;
+   parameter int CptraSsLockHekProd7RatchetSeedSize = 32;
+-  parameter int CptraSsLockHekProd7DigestOffset = 3632;
++  parameter int CptraSsLockHekProd7DigestOffset = 7760;
+   parameter int CptraSsLockHekProd7DigestSize = 8;
+-  parameter int CptraSsLockHekProd7ZerOffset = 3640;
++  parameter int CptraSsLockHekProd7ZerOffset = 7768;
+   parameter int CptraSsLockHekProd7ZerSize = 8;
+-  parameter int LifeCycleOffset = 3648;
++  parameter int LifeCycleOffset = 7776;
+   parameter int LifeCycleSize = 88;
+-  parameter int LcTransitionCntOffset = 3648;
++  parameter int LcTransitionCntOffset = 7776;
+   parameter int LcTransitionCntSize = 48;
+-  parameter int LcStateOffset = 3696;
++  parameter int LcStateOffset = 7824;
+   parameter int LcStateSize = 40;
+   parameter int NumAlerts = 5;
+ 
+   // Address widths within the block
+-  parameter int CoreAw = 13;
++  parameter int CoreAw = 15;
+   parameter int PrimAw = 5;
+ 
+   // Number of registers for every interface
+@@ -566,7 +824,7 @@
+   } otp_ctrl_reg2hw_direct_access_cmd_reg_t;
+ 
+   typedef struct packed {
+-    logic [11:0] q;
++    logic [13:0] q;
+   } otp_ctrl_reg2hw_direct_access_address_reg_t;
+ 
+   typedef struct packed {
+@@ -884,13 +1142,13 @@
+ 
+   // Register -> HW type for core interface
+   typedef struct packed {
+-    otp_ctrl_reg2hw_intr_state_reg_t intr_state; // [315:314]
+-    otp_ctrl_reg2hw_intr_enable_reg_t intr_enable; // [313:312]
+-    otp_ctrl_reg2hw_intr_test_reg_t intr_test; // [311:308]
+-    otp_ctrl_reg2hw_alert_test_reg_t alert_test; // [307:298]
+-    otp_ctrl_reg2hw_direct_access_regwen_reg_t direct_access_regwen; // [297:296]
+-    otp_ctrl_reg2hw_direct_access_cmd_reg_t direct_access_cmd; // [295:288]
+-    otp_ctrl_reg2hw_direct_access_address_reg_t direct_access_address; // [287:276]
++    otp_ctrl_reg2hw_intr_state_reg_t intr_state; // [317:316]
++    otp_ctrl_reg2hw_intr_enable_reg_t intr_enable; // [315:314]
++    otp_ctrl_reg2hw_intr_test_reg_t intr_test; // [313:310]
++    otp_ctrl_reg2hw_alert_test_reg_t alert_test; // [309:300]
++    otp_ctrl_reg2hw_direct_access_regwen_reg_t direct_access_regwen; // [299:298]
++    otp_ctrl_reg2hw_direct_access_cmd_reg_t direct_access_cmd; // [297:290]
++    otp_ctrl_reg2hw_direct_access_address_reg_t direct_access_address; // [289:276]
+     otp_ctrl_reg2hw_direct_access_wdata_mreg_t [1:0] direct_access_wdata; // [275:212]
+     otp_ctrl_reg2hw_check_trigger_reg_t check_trigger; // [211:208]
+     otp_ctrl_reg2hw_check_timeout_reg_t check_timeout; // [207:176]
+@@ -983,113 +1241,113 @@
+   } otp_ctrl_core_hw2reg_t;
+ 
+   // Register offsets for core interface
+-  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_STATE_OFFSET = 13'h 0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_ENABLE_OFFSET = 13'h 4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_TEST_OFFSET = 13'h 8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ALERT_TEST_OFFSET = 13'h c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_STATUS_OFFSET = 13'h 10;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_0_OFFSET = 13'h 14;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_1_OFFSET = 13'h 18;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_2_OFFSET = 13'h 1c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_3_OFFSET = 13'h 20;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_4_OFFSET = 13'h 24;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_5_OFFSET = 13'h 28;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_6_OFFSET = 13'h 2c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_7_OFFSET = 13'h 30;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_8_OFFSET = 13'h 34;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_9_OFFSET = 13'h 38;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_10_OFFSET = 13'h 3c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_11_OFFSET = 13'h 40;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_12_OFFSET = 13'h 44;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_13_OFFSET = 13'h 48;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_14_OFFSET = 13'h 4c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_15_OFFSET = 13'h 50;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_16_OFFSET = 13'h 54;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_17_OFFSET = 13'h 58;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_18_OFFSET = 13'h 5c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_19_OFFSET = 13'h 60;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_20_OFFSET = 13'h 64;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_21_OFFSET = 13'h 68;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_22_OFFSET = 13'h 6c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_23_OFFSET = 13'h 70;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_24_OFFSET = 13'h 74;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_25_OFFSET = 13'h 78;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_REGWEN_OFFSET = 13'h 7c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_CMD_OFFSET = 13'h 80;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_ADDRESS_OFFSET = 13'h 84;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_WDATA_0_OFFSET = 13'h 88;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_WDATA_1_OFFSET = 13'h 8c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_RDATA_0_OFFSET = 13'h 90;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_RDATA_1_OFFSET = 13'h 94;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TRIGGER_REGWEN_OFFSET = 13'h 98;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TRIGGER_OFFSET = 13'h 9c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_REGWEN_OFFSET = 13'h a0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TIMEOUT_OFFSET = 13'h a4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_INTEGRITY_CHECK_PERIOD_OFFSET = 13'h a8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CONSISTENCY_CHECK_PERIOD_OFFSET = 13'h ac;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_READ_LOCK_OFFSET = 13'h b0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SVN_PARTITION_READ_LOCK_OFFSET = 13'h b4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_READ_LOCK_OFFSET = 13'h b8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_READ_LOCK_OFFSET = 13'h bc;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_READ_LOCK_OFFSET = 13'h c0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_READ_LOCK_OFFSET = 13'h c4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_READ_LOCK_OFFSET = 13'h c8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_READ_LOCK_OFFSET = 13'h cc;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_READ_LOCK_OFFSET = 13'h d0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_READ_LOCK_OFFSET = 13'h d4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_READ_LOCK_OFFSET = 13'h d8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_READ_LOCK_OFFSET = 13'h dc;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_READ_LOCK_OFFSET = 13'h e0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_READ_LOCK_OFFSET = 13'h e4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_READ_LOCK_OFFSET = 13'h e8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_DIGEST_READ_LOCK_OFFSET = 13'h ec;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_PK_HASH_VOLATILE_LOCK_OFFSET = 13'h f0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_MANUF_PK_HASH_VOLATILE_LOCK_OFFSET = 13'h f4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_RATCHET_SEED_VOLATILE_LOCK_OFFSET = 13'h f8;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_TEST_UNLOCK_PARTITION_DIGEST_0_OFFSET = 13'h fc;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_TEST_UNLOCK_PARTITION_DIGEST_1_OFFSET = 13'h 100;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_MANUF_PARTITION_DIGEST_0_OFFSET = 13'h 104;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_MANUF_PARTITION_DIGEST_1_OFFSET = 13'h 108;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_0_DIGEST_0_OFFSET = 13'h 10c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_0_DIGEST_1_OFFSET = 13'h 110;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_1_DIGEST_0_OFFSET = 13'h 114;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_1_DIGEST_1_OFFSET = 13'h 118;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_2_DIGEST_0_OFFSET = 13'h 11c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_2_DIGEST_1_OFFSET = 13'h 120;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_3_DIGEST_0_OFFSET = 13'h 124;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_3_DIGEST_1_OFFSET = 13'h 128;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_DIGEST_0_OFFSET = 13'h 12c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_DIGEST_1_OFFSET = 13'h 130;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_LC_TRANSITION_PARTITION_DIGEST_0_OFFSET = 13'h 134;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_LC_TRANSITION_PARTITION_DIGEST_1_OFFSET = 13'h 138;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_DIGEST_0_OFFSET = 13'h 13c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_DIGEST_1_OFFSET = 13'h 140;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_DIGEST_0_OFFSET = 13'h 144;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_DIGEST_1_OFFSET = 13'h 148;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_DIGEST_0_OFFSET = 13'h 14c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_DIGEST_1_OFFSET = 13'h 150;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_DIGEST_0_OFFSET = 13'h 154;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_DIGEST_1_OFFSET = 13'h 158;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_SECRET_PROD_PARTITION_DIGEST_0_OFFSET = 13'h 15c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_SECRET_PROD_PARTITION_DIGEST_1_OFFSET = 13'h 160;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_DIGEST_0_OFFSET = 13'h 164;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_DIGEST_1_OFFSET = 13'h 168;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_DIGEST_0_OFFSET = 13'h 16c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_DIGEST_1_OFFSET = 13'h 170;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_DIGEST_0_OFFSET = 13'h 174;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_DIGEST_1_OFFSET = 13'h 178;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_DIGEST_0_OFFSET = 13'h 17c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_DIGEST_1_OFFSET = 13'h 180;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_DIGEST_0_OFFSET = 13'h 184;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_DIGEST_1_OFFSET = 13'h 188;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_DIGEST_0_OFFSET = 13'h 18c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_DIGEST_1_OFFSET = 13'h 190;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_DIGEST_0_OFFSET = 13'h 194;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_DIGEST_1_OFFSET = 13'h 198;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_DIGEST_0_OFFSET = 13'h 19c;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_DIGEST_1_OFFSET = 13'h 1a0;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_DIGEST_0_OFFSET = 13'h 1a4;
+-  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_DIGEST_1_OFFSET = 13'h 1a8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_STATE_OFFSET = 15'h 0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_ENABLE_OFFSET = 15'h 4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_INTR_TEST_OFFSET = 15'h 8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ALERT_TEST_OFFSET = 15'h c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_STATUS_OFFSET = 15'h 10;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_0_OFFSET = 15'h 14;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_1_OFFSET = 15'h 18;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_2_OFFSET = 15'h 1c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_3_OFFSET = 15'h 20;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_4_OFFSET = 15'h 24;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_5_OFFSET = 15'h 28;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_6_OFFSET = 15'h 2c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_7_OFFSET = 15'h 30;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_8_OFFSET = 15'h 34;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_9_OFFSET = 15'h 38;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_10_OFFSET = 15'h 3c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_11_OFFSET = 15'h 40;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_12_OFFSET = 15'h 44;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_13_OFFSET = 15'h 48;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_14_OFFSET = 15'h 4c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_15_OFFSET = 15'h 50;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_16_OFFSET = 15'h 54;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_17_OFFSET = 15'h 58;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_18_OFFSET = 15'h 5c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_19_OFFSET = 15'h 60;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_20_OFFSET = 15'h 64;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_21_OFFSET = 15'h 68;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_22_OFFSET = 15'h 6c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_23_OFFSET = 15'h 70;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_24_OFFSET = 15'h 74;
++  parameter logic [CoreAw-1:0] OTP_CTRL_ERR_CODE_25_OFFSET = 15'h 78;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_REGWEN_OFFSET = 15'h 7c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_CMD_OFFSET = 15'h 80;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_ADDRESS_OFFSET = 15'h 84;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_WDATA_0_OFFSET = 15'h 88;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_WDATA_1_OFFSET = 15'h 8c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_RDATA_0_OFFSET = 15'h 90;
++  parameter logic [CoreAw-1:0] OTP_CTRL_DIRECT_ACCESS_RDATA_1_OFFSET = 15'h 94;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TRIGGER_REGWEN_OFFSET = 15'h 98;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TRIGGER_OFFSET = 15'h 9c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_REGWEN_OFFSET = 15'h a0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CHECK_TIMEOUT_OFFSET = 15'h a4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_INTEGRITY_CHECK_PERIOD_OFFSET = 15'h a8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CONSISTENCY_CHECK_PERIOD_OFFSET = 15'h ac;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_READ_LOCK_OFFSET = 15'h b0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SVN_PARTITION_READ_LOCK_OFFSET = 15'h b4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_READ_LOCK_OFFSET = 15'h b8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_READ_LOCK_OFFSET = 15'h bc;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_READ_LOCK_OFFSET = 15'h c0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_READ_LOCK_OFFSET = 15'h c4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_READ_LOCK_OFFSET = 15'h c8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_READ_LOCK_OFFSET = 15'h cc;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_READ_LOCK_OFFSET = 15'h d0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_READ_LOCK_OFFSET = 15'h d4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_READ_LOCK_OFFSET = 15'h d8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_READ_LOCK_OFFSET = 15'h dc;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_READ_LOCK_OFFSET = 15'h e0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_READ_LOCK_OFFSET = 15'h e4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_READ_LOCK_OFFSET = 15'h e8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_DIGEST_READ_LOCK_OFFSET = 15'h ec;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_PK_HASH_VOLATILE_LOCK_OFFSET = 15'h f0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_MANUF_PK_HASH_VOLATILE_LOCK_OFFSET = 15'h f4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_RATCHET_SEED_VOLATILE_LOCK_OFFSET = 15'h f8;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_TEST_UNLOCK_PARTITION_DIGEST_0_OFFSET = 15'h fc;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_TEST_UNLOCK_PARTITION_DIGEST_1_OFFSET = 15'h 100;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_MANUF_PARTITION_DIGEST_0_OFFSET = 15'h 104;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_MANUF_PARTITION_DIGEST_1_OFFSET = 15'h 108;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_0_DIGEST_0_OFFSET = 15'h 10c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_0_DIGEST_1_OFFSET = 15'h 110;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_1_DIGEST_0_OFFSET = 15'h 114;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_1_DIGEST_1_OFFSET = 15'h 118;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_2_DIGEST_0_OFFSET = 15'h 11c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_2_DIGEST_1_OFFSET = 15'h 120;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_3_DIGEST_0_OFFSET = 15'h 124;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_PROD_PARTITION_3_DIGEST_1_OFFSET = 15'h 128;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_DIGEST_0_OFFSET = 15'h 12c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_MANUF_PARTITION_DIGEST_1_OFFSET = 15'h 130;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_LC_TRANSITION_PARTITION_DIGEST_0_OFFSET = 15'h 134;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SECRET_LC_TRANSITION_PARTITION_DIGEST_1_OFFSET = 15'h 138;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_DIGEST_0_OFFSET = 15'h 13c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_TEST_PARTITION_DIGEST_1_OFFSET = 15'h 140;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_DIGEST_0_OFFSET = 15'h 144;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_MANUF_PARTITION_DIGEST_1_OFFSET = 15'h 148;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_DIGEST_0_OFFSET = 15'h 14c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_HASHES_PROD_PARTITION_DIGEST_1_OFFSET = 15'h 150;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_DIGEST_0_OFFSET = 15'h 154;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_REVOCATIONS_PROD_PARTITION_DIGEST_1_OFFSET = 15'h 158;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_SECRET_PROD_PARTITION_DIGEST_0_OFFSET = 15'h 15c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_SECRET_PROD_PARTITION_DIGEST_1_OFFSET = 15'h 160;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_DIGEST_0_OFFSET = 15'h 164;
++  parameter logic [CoreAw-1:0] OTP_CTRL_VENDOR_NON_SECRET_PROD_PARTITION_DIGEST_1_OFFSET = 15'h 168;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_DIGEST_0_OFFSET = 15'h 16c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_0_DIGEST_1_OFFSET = 15'h 170;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_DIGEST_0_OFFSET = 15'h 174;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_1_DIGEST_1_OFFSET = 15'h 178;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_DIGEST_0_OFFSET = 15'h 17c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_2_DIGEST_1_OFFSET = 15'h 180;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_DIGEST_0_OFFSET = 15'h 184;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_3_DIGEST_1_OFFSET = 15'h 188;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_DIGEST_0_OFFSET = 15'h 18c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_4_DIGEST_1_OFFSET = 15'h 190;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_DIGEST_0_OFFSET = 15'h 194;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_5_DIGEST_1_OFFSET = 15'h 198;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_DIGEST_0_OFFSET = 15'h 19c;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_6_DIGEST_1_OFFSET = 15'h 1a0;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_DIGEST_0_OFFSET = 15'h 1a4;
++  parameter logic [CoreAw-1:0] OTP_CTRL_CPTRA_SS_LOCK_HEK_PROD_7_DIGEST_1_OFFSET = 15'h 1a8;
+ 
+   // Reset values for hwext registers and their fields for core interface
+   parameter logic [1:0] OTP_CTRL_INTR_TEST_RESVAL = 2'h 0;
+@@ -1378,8 +1636,8 @@
+       32'h 0;
+ 
+   // Window parameters for core interface
+-  parameter logic [CoreAw-1:0] OTP_CTRL_SW_CFG_WINDOW_OFFSET = 13'h 1000;
+-  parameter int unsigned       OTP_CTRL_SW_CFG_WINDOW_SIZE   = 'h 1000;
++  parameter logic [CoreAw-1:0] OTP_CTRL_SW_CFG_WINDOW_OFFSET = 15'h 4000;
++  parameter int unsigned       OTP_CTRL_SW_CFG_WINDOW_SIZE   = 'h 4000;
+   parameter int unsigned       OTP_CTRL_SW_CFG_WINDOW_IDX    = 0;
+ 
+   // Register index for core interface
+--- a/src/fuse_ctrl/rtl/otp_ctrl_core_reg_top.sv
++++ b/src/fuse_ctrl/rtl/otp_ctrl_core_reg_top.sv
+@@ -37,7 +37,7 @@
+ 
+   import otp_ctrl_reg_pkg::* ;
+ 
+-  localparam int AW = 13;
++  localparam int AW = 15;
+   localparam int DW = 32;
+   localparam int DBW = DW/8;                    // Byte Width
+ 
+@@ -139,7 +139,7 @@
+   // Create steering logic
+   always_comb begin
+     reg_steer =
+-        tl_i.a_address[AW-1:0] inside {[4096:8191]} ? 1'd0 :
++        tl_i.a_address[AW-1:0] inside {[16384:32767]} ? 1'd0 :
+         // Default set to register
+         1'd1;
+ 
+@@ -295,8 +295,8 @@
+   logic direct_access_cmd_digest_wd;
+   logic direct_access_cmd_zeroize_wd;
+   logic direct_access_address_we;
+-  logic [11:0] direct_access_address_qs;
+-  logic [11:0] direct_access_address_wd;
++  logic [13:0] direct_access_address_qs;
++  logic [13:0] direct_access_address_wd;
+   logic direct_access_wdata_0_we;
+   logic [31:0] direct_access_wdata_0_qs;
+   logic [31:0] direct_access_wdata_0_wd;
+@@ -1727,9 +1727,9 @@
+   logic direct_access_address_gated_we;
+   assign direct_access_address_gated_we = direct_access_address_we & direct_access_regwen_qs;
+   caliptra_prim_subreg #(
+-    .DW      (12),
++    .DW      (14),
+     .SwAccess(caliptra_prim_subreg_pkg::SwAccessRW),
+-    .RESVAL  (12'h0),
++    .RESVAL  (14'h0),
+     .Mubi    (1'b0)
+   ) u_direct_access_address (
+     .clk_i   (clk_i),
+@@ -3675,7 +3675,7 @@
+   assign direct_access_cmd_zeroize_wd = reg_wdata[3];
+   assign direct_access_address_we = addr_hit[33] & reg_we & !reg_error;
+ 
+-  assign direct_access_address_wd = reg_wdata[11:0];
++  assign direct_access_address_wd = reg_wdata[13:0];
+   assign direct_access_wdata_0_we = addr_hit[34] & reg_we & !reg_error;
+ 
+   assign direct_access_wdata_0_wd = reg_wdata[31:0];
+@@ -4096,7 +4096,7 @@
+       end
+ 
+       addr_hit[33]: begin
+-        reg_rdata_next[11:0] = direct_access_address_qs;
++        reg_rdata_next[13:0] = direct_access_address_qs;
+       end
+ 
+       addr_hit[34]: begin
+--- a/src/fuse_ctrl/data/otp_ctrl_mmap.hjson
++++ b/src/fuse_ctrl/data/otp_ctrl_mmap.hjson
+@@ -20,7 +20,7 @@
+ 
+     otp: {
+         width: "2", // bytes
+-        depth: "2048"
++        depth: "8192"
+     }
+ 
+     // Definition of scrambling and digest constants and keys.
+@@ -1556,6 +1556,780 @@
+                     desc: '''Vendor-specific non-secret fuse 15.
+                     '''
+                 },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_16",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 16.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_17",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 17.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_18",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 18.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_19",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 19.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_20",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 20.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_21",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 21.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_22",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 22.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_23",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 23.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_24",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 24.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_25",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 25.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_26",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 26.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_27",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 27.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_28",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 28.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_29",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 29.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_30",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 30.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_31",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 31.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_32",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 32.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_33",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 33.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_34",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 34.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_35",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 35.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_36",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 36.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_37",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 37.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_38",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 38.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_39",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 39.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_40",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 40.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_41",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 41.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_42",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 42.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_43",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 43.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_44",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 44.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_45",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 45.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_46",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 46.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_47",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 47.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_48",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 48.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_49",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 49.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_50",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 50.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_51",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 51.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_52",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 52.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_53",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 53.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_54",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 54.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_55",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 55.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_56",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 56.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_57",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 57.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_58",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 58.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_59",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 59.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_60",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 60.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_61",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 61.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_62",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 62.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_63",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 63.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_64",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 64.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_65",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 65.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_66",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 66.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_67",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 67.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_68",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 68.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_69",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 69.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_70",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 70.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_71",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 71.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_72",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 72.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_73",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 73.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_74",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 74.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_75",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 75.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_76",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 76.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_77",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 77.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_78",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 78.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_79",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 79.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_80",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 80.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_81",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 81.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_82",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 82.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_83",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 83.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_84",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 84.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_85",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 85.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_86",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 86.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_87",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 87.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_88",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 88.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_89",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 89.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_90",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 90.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_91",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 91.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_92",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 92.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_93",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 93.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_94",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 94.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_95",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 95.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_96",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 96.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_97",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 97.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_98",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 98.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_99",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 99.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_100",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 100.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_101",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 101.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_102",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 102.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_103",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 103.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_104",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 104.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_105",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 105.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_106",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 106.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_107",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 107.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_108",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 108.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_109",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 109.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_110",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 110.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_111",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 111.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_112",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 112.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_113",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 113.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_114",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 114.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_115",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 115.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_116",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 116.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_117",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 117.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_118",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 118.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_119",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 119.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_120",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 120.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_121",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 121.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_122",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 122.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_123",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 123.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_124",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 124.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_125",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 125.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_126",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 126.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_127",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 127.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_128",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 128.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_129",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 129.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_130",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 130.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_131",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 131.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_132",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 132.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_133",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 133.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_134",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 134.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_135",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 135.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_136",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 136.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_137",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 137.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_138",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 138.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_139",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 139.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_140",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 140.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_141",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 141.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_142",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 142.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_143",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 143.
++                    '''
++                },
++               {
++                    name: "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_144",
++                    size: "32",
++                    desc: '''Vendor-specific non-secret fuse 144.
++                    '''
++                },
+             ],
+             desc: '''Vendor non-secret production partition.
+             '''
+--- a/src/integration/rtl/fuse_ctrl_mmap.h
++++ b/src/integration/rtl/fuse_ctrl_mmap.h
+@@ -189,25 +189,154 @@
+     CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_13 = 0x0C58,
+     CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_14 = 0x0C78,
+     CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_15 = 0x0C98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_16 = 0x0CB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_17 = 0x0CD8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_18 = 0x0CF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_19 = 0x0D18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_20 = 0x0D38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_21 = 0x0D58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_22 = 0x0D78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_23 = 0x0D98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_24 = 0x0DB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_25 = 0x0DD8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_26 = 0x0DF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_27 = 0x0E18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_28 = 0x0E38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_29 = 0x0E58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_30 = 0x0E78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_31 = 0x0E98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_32 = 0x0EB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_33 = 0x0ED8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_34 = 0x0EF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_35 = 0x0F18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_36 = 0x0F38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_37 = 0x0F58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_38 = 0x0F78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_39 = 0x0F98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_40 = 0x0FB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_41 = 0x0FD8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_42 = 0x0FF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_43 = 0x1018,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_44 = 0x1038,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_45 = 0x1058,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_46 = 0x1078,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_47 = 0x1098,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_48 = 0x10B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_49 = 0x10D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_50 = 0x10F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_51 = 0x1118,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_52 = 0x1138,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_53 = 0x1158,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_54 = 0x1178,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_55 = 0x1198,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_56 = 0x11B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_57 = 0x11D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_58 = 0x11F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_59 = 0x1218,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_60 = 0x1238,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_61 = 0x1258,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_62 = 0x1278,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_63 = 0x1298,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_64 = 0x12B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_65 = 0x12D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_66 = 0x12F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_67 = 0x1318,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_68 = 0x1338,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_69 = 0x1358,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_70 = 0x1378,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_71 = 0x1398,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_72 = 0x13B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_73 = 0x13D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_74 = 0x13F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_75 = 0x1418,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_76 = 0x1438,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_77 = 0x1458,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_78 = 0x1478,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_79 = 0x1498,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_80 = 0x14B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_81 = 0x14D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_82 = 0x14F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_83 = 0x1518,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_84 = 0x1538,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_85 = 0x1558,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_86 = 0x1578,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_87 = 0x1598,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_88 = 0x15B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_89 = 0x15D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_90 = 0x15F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_91 = 0x1618,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_92 = 0x1638,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_93 = 0x1658,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_94 = 0x1678,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_95 = 0x1698,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_96 = 0x16B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_97 = 0x16D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_98 = 0x16F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_99 = 0x1718,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_100 = 0x1738,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_101 = 0x1758,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_102 = 0x1778,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_103 = 0x1798,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_104 = 0x17B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_105 = 0x17D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_106 = 0x17F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_107 = 0x1818,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_108 = 0x1838,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_109 = 0x1858,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_110 = 0x1878,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_111 = 0x1898,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_112 = 0x18B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_113 = 0x18D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_114 = 0x18F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_115 = 0x1918,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_116 = 0x1938,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_117 = 0x1958,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_118 = 0x1978,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_119 = 0x1998,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_120 = 0x19B8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_121 = 0x19D8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_122 = 0x19F8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_123 = 0x1A18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_124 = 0x1A38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_125 = 0x1A58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_126 = 0x1A78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_127 = 0x1A98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_128 = 0x1AB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_129 = 0x1AD8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_130 = 0x1AF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_131 = 0x1B18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_132 = 0x1B38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_133 = 0x1B58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_134 = 0x1B78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_135 = 0x1B98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_136 = 0x1BB8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_137 = 0x1BD8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_138 = 0x1BF8,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_139 = 0x1C18,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_140 = 0x1C38,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_141 = 0x1C58,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_142 = 0x1C78,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_143 = 0x1C98,
++    CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_144 = 0x1CB8,
+     // CPTRA_SS_LOCK_HEK_PROD_0
+-    CPTRA_SS_LOCK_HEK_PROD_0_RATCHET_SEED = 0x0CC0,
++    CPTRA_SS_LOCK_HEK_PROD_0_RATCHET_SEED = 0x1CE0,
+     // CPTRA_SS_LOCK_HEK_PROD_1
+-    CPTRA_SS_LOCK_HEK_PROD_1_RATCHET_SEED = 0x0CF0,
++    CPTRA_SS_LOCK_HEK_PROD_1_RATCHET_SEED = 0x1D10,
+     // CPTRA_SS_LOCK_HEK_PROD_2
+-    CPTRA_SS_LOCK_HEK_PROD_2_RATCHET_SEED = 0x0D20,
++    CPTRA_SS_LOCK_HEK_PROD_2_RATCHET_SEED = 0x1D40,
+     // CPTRA_SS_LOCK_HEK_PROD_3
+-    CPTRA_SS_LOCK_HEK_PROD_3_RATCHET_SEED = 0x0D50,
++    CPTRA_SS_LOCK_HEK_PROD_3_RATCHET_SEED = 0x1D70,
+     // CPTRA_SS_LOCK_HEK_PROD_4
+-    CPTRA_SS_LOCK_HEK_PROD_4_RATCHET_SEED = 0x0D80,
++    CPTRA_SS_LOCK_HEK_PROD_4_RATCHET_SEED = 0x1DA0,
+     // CPTRA_SS_LOCK_HEK_PROD_5
+-    CPTRA_SS_LOCK_HEK_PROD_5_RATCHET_SEED = 0x0DB0,
++    CPTRA_SS_LOCK_HEK_PROD_5_RATCHET_SEED = 0x1DD0,
+     // CPTRA_SS_LOCK_HEK_PROD_6
+-    CPTRA_SS_LOCK_HEK_PROD_6_RATCHET_SEED = 0x0DE0,
++    CPTRA_SS_LOCK_HEK_PROD_6_RATCHET_SEED = 0x1E00,
+     // CPTRA_SS_LOCK_HEK_PROD_7
+-    CPTRA_SS_LOCK_HEK_PROD_7_RATCHET_SEED = 0x0E10,
++    CPTRA_SS_LOCK_HEK_PROD_7_RATCHET_SEED = 0x1E30,
+     // LIFE_CYCLE
+-    LC_TRANSITION_CNT = 0x0E40,
+-    LC_STATE = 0x0E70
++    LC_TRANSITION_CNT = 0x1E60,
++    LC_STATE = 0x1E90
+ } fuse_k;
+ 
+ typedef enum {

@@ -2,6 +2,10 @@
 
 # Create a project to package Caliptra.
 # Packaging Caliptra allows Vivado to recognize the APB bus as an endpoint for the memory map.
+if {$ROM_PATCH_FUSES} {
+  set romPatchFuseDir $outputDir/rom_patch_fuses
+  puts [exec bash $fpgaDir/src/apply_rom_patch_fuses.sh $ssrtlDir $romPatchFuseDir 2>@1]
+}
 create_project caliptra_package_project $outputDir -part $PART
 if {$BOARD eq "VCK190"} {
   set_property board_part xilinx.com:vck190:part0:3.1 [current_project]
@@ -75,6 +79,12 @@ add_files $ssrtlDir/src/integration/testbench/prim_generic_otp.sv
 # SS IPs
 add_files [ glob $ssrtlDir/src/*/rtl/*.svh ]
 add_files [ glob $ssrtlDir/src/*/rtl/*.sv ]
+if {$ROM_PATCH_FUSES} {
+  foreach generatedFile [glob $romPatchFuseDir/src/fuse_ctrl/rtl/*.sv] {
+    remove_files $ssrtlDir/src/fuse_ctrl/rtl/[file tail $generatedFile]
+    add_files $generatedFile
+  }
+}
 
 # I3C
 set i3cDir $ssrtlDir/third_party/i3c-core
