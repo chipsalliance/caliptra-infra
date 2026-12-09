@@ -7,6 +7,7 @@ set OUTPUT_DIR caliptra_build
 set ITRNG TRUE
 set CG_EN FALSE
 set RTL_VERSION latest
+set ROM_PATCH_FUSES FALSE
 set BOARD VCK190
 set ITRNG TRUE
 set DEBUG FALSE

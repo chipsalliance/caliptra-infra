@@ -68,6 +68,57 @@ or physical-board qualification test.
  - FPGA
    - [VCK190](https://www.xilinx.com/products/boards-and-kits/vck190.html)
 
+### ROM patch fuse storage (2.2 only)
+
+Pass `ROM_PATCH_FUSES=TRUE` to `fpga_configuration.tcl` to generate an expanded
+vendor non-secret partition. It is disabled by default to preserve the existing
+MCU software fuse map. This does not enlarge the vendor secret partition or
+change the 2.0/2.1 builds.
+
+The override keeps the first 16 vendor non-secret entries and appends 129
+32-byte entries (4,128 bytes) for a ROM patch blob: 145 entries, or 4,640 bytes
+of data, plus the 8-byte partition digest. A patch filling the 4 KiB patch SRAM
+with eight redirects needs 4,112 encoded bytes with maximally packed Write
+operations: 4,024 code/constant bytes, 8 Start/End bytes, 64 Redirect bytes, and
+16 Write-header bytes. The encoding tool must respect the 4,128-byte allocation.
+The patch allocation begins 512 bytes into the vendor non-secret partition;
+this build option provides capacity, not a ROM loader or provisioning protocol.
+
+Generation uses the pinned subsystem's fuse generator with
+[rom_patch_fuses.yml](src/rom_patch_fuses.yml), staging templates and all generated
+RTL, RDL, C maps, and documentation under `caliptra_build/rom_patch_fuses`.
+The logical OTP grows from 4 KiB to 16 KiB to match the existing FPGA OTP backing
+RAM. The subsystem checkout and its generated files are not modified.
+
+Install the pinned generator's dependencies in the Python environment used by
+Vivado before enabling this option:
+
+```shell
+python3 -m pip install -r ../../caliptra-ss/tools/scripts/fuse_ctrl_script/requirements.txt
+vivado -nolog -nojournal -mode batch -source fpga_configuration.tcl \
+  -tclargs BUILD=TRUE ROM_PATCH_FUSES=TRUE
+```
+
+**Software compatibility:** changing this partition moves subsequent partition
+offsets and changes OTP address widths and the controller register/window map.
+Regenerate MCU software fuse/register definitions and OTP provisioning images
+from the emitted `src/fuse_ctrl/data/otp_ctrl_mmap.hjson` and
+`src/fuse_ctrl/rtl/otp_ctrl.rdl`. Existing firmware/images must not be assumed
+compatible. Secret partition sizes and the first 16 non-secret entries are
+preserved, but later partitions (including HEK seeds) move.
+
+To generate collateral without Vivado, choose a new output directory:
+
+```shell
+bash src/generate_rom_patch_fuses.sh ../../caliptra-ss /tmp/caliptra-rom-patch-fuses
+```
+
+With the same Python dependencies installed, run the focused generation test:
+
+```shell
+bash tests/rom_patch_fuses_test.sh ../../caliptra-ss
+```
+
 ### Versal ###
 #### Processing system one time setup: ####
 1. Download VCK-190 image
