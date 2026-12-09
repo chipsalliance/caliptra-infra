@@ -21,6 +21,11 @@
 
 import caliptra_fpga_realtime_regs_pkg::*;
 
+// Frequency of core_clk in Hz. Set from fpga_configuration.tcl (CORE_CLK_MHZ).
+`ifndef CORE_CLK_HZ
+`define CORE_CLK_HZ 50000000
+`endif
+
 module caliptra_wrapper_top (
     input bit core_clk,
     (* syn_keep = "true", mark_debug = "true" *) output reg axi_reset,
@@ -144,20 +149,23 @@ module caliptra_wrapper_top (
 
     import soc_ifc_pkg::*;
 
-    // When sw sets trigger_axi_reset, assert the reset for 0xF cycles (requirement is 4 cycles).
-    (* syn_keep = "true", mark_debug = "true" *) reg [3:0] axi_reset_counter;
+    // When sw sets trigger_axi_reset, wait AXI_RESET_DELAY_CYC cycles (2 us), then assert axi_reset for
+    // AXI_RESET_HOLD_CYC cycles (1 us, at least 16 cycles).
+    // The delay lets the write response for the trigger reach the PS before the interconnect is reset.
+    // A response dropped inside the interconnect stalls the PS core that issued the write.
+    localparam int unsigned CORE_CLK_MHZ_INT    = `CORE_CLK_HZ / 1_000_000;
+    localparam int unsigned AXI_RESET_HOLD_CYC  = (CORE_CLK_MHZ_INT < 16) ? 16 : CORE_CLK_MHZ_INT;
+    localparam int unsigned AXI_RESET_DELAY_CYC = 2 * CORE_CLK_MHZ_INT;
+    (* syn_keep = "true", mark_debug = "true" *) reg [9:0] axi_reset_counter;
     (* syn_keep = "true", mark_debug = "true" *) reg axi_reset_triggered;
     always@(posedge core_clk) begin
         axi_reset_triggered <= hwif_out.interface_regs.control.trigger_axi_reset.value;
         if (hwif_out.interface_regs.control.trigger_axi_reset.value && ~axi_reset_triggered) begin
-            axi_reset_counter <= 4'hf;
-            axi_reset <= 0;
-        end else if (axi_reset_counter > 4'h0) begin
-            axi_reset <= 0;
-            axi_reset_counter <= axi_reset_counter - 1;
-        end else begin
-            axi_reset <= 1;
+            axi_reset_counter <= 10'(AXI_RESET_DELAY_CYC + AXI_RESET_HOLD_CYC);
+        end else if (axi_reset_counter > 10'd0) begin
+            axi_reset_counter <= axi_reset_counter - 10'd1;
         end
+        axi_reset <= ~((axi_reset_counter > 10'd0) && (axi_reset_counter <= 10'(AXI_RESET_HOLD_CYC)));
     end
 
     logic mbox_sram_cs;

@@ -9,7 +9,15 @@ set CG_EN FALSE
 set RTL_VERSION latest
 set BOARD VCK190
 set ITRNG TRUE
-set CORE_CLK_MHZ 18
+# Frequency of pl0_ref_clk from the PS. In a segmented build the boot PDI sets it, so it must match the
+# golden checkpoint.
+set PS_PL0_CLK_MHZ 18
+# Frequency of core_clk. With PL_CORE_CLK_WIZ a Clocking Wizard in the PL makes it from pl0_ref_clk,
+# so a runtime PDI sets it. Without PL_CORE_CLK_WIZ core_clk is pl0_ref_clk at PS_PL0_CLK_MHZ.
+set CORE_CLK_MHZ 50
+set PL_CORE_CLK_WIZ TRUE
+# Placer directive. Explore also applies the congestion and pin density subdirectives.
+set PLACE_DIRECTIVE Default
 # Xilinx core requires 100 - 300MHz. Actual clock usually rounds down
 set I3C_CLK_MHZ 120
 # 1000 - 12500
@@ -28,6 +36,10 @@ if {[info exists VERSION] == 0} {
   set VERSION [exec git rev-parse --short HEAD]
 }
 
+if {!$PL_CORE_CLK_WIZ} {
+  set CORE_CLK_MHZ $PS_PL0_CLK_MHZ
+}
+
 # Create path variables
 set fpgaDir [file dirname [info script]]
 set outputDir $fpgaDir/$OUTPUT_DIR
@@ -44,6 +56,7 @@ puts "ITRNG: $ITRNG"
 puts "CG_EN: $CG_EN"
 puts "RTL_VERSION: $RTL_VERSION"
 puts "Using RTL directory $rtlDir"
+puts "CORE_CLK_MHZ: $CORE_CLK_MHZ (PL_CORE_CLK_WIZ=$PL_CORE_CLK_WIZ, PS_PL0_CLK_MHZ=$PS_PL0_CLK_MHZ)"
 
 # Set Verilog defines for:
 #     Caliptra clock gating module
@@ -61,6 +74,7 @@ if {$ITRNG} {
   lappend VERILOG_OPTIONS CALIPTRA_INTERNAL_TRNG
 }
 lappend VERILOG_OPTIONS FPGA_VERSION=32'h$VERSION
+lappend VERILOG_OPTIONS CORE_CLK_HZ=[expr {int($CORE_CLK_MHZ * 1000000)}]
 # Set CALIPTRA to ABR knows it is being used in Caliptra
 lappend VERILOG_OPTIONS CALIPTRA
 
@@ -110,6 +124,19 @@ puts $xdc_fd {create_clock -period 5000.000 -name {jtag_clk} -waveform {0.000 25
 puts $xdc_fd {set_clock_groups -asynchronous -group [get_clocks {jtag_clk}]}
 close $xdc_fd
 
+#### Core clock source
+if {$PL_CORE_CLK_WIZ} {
+  # PRIM_IN_FREQ is left unset so that IP Integrator propagates the actual pl0_ref_clk frequency from ps_0.
+  create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wizard:1.0 core_clk_wiz_0
+  set_property -dict [list \
+    CONFIG.PRIM_SOURCE {No_buffer} \
+    CONFIG.USE_LOCKED {true} \
+    CONFIG.USE_RESET {false} \
+    CONFIG.CLKOUT_USED {true,false,false,false,false,false,false} \
+    CONFIG.CLKOUT_REQUESTED_OUT_FREQUENCY "[format %.3f $CORE_CLK_MHZ],100.000,100.000,100.000,100.000,100.000,100.000" \
+    ] [get_bd_cells core_clk_wiz_0]
+}
+
 #### Add AXI Infrastructure
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 axi_interconnect_0
 set_property -dict [list \
@@ -148,15 +175,23 @@ connect_bd_net -net proc_sys_reset_0_peripheral_aresetn \
 # Connect auxillary reset source to package
 connect_bd_net [get_bd_pins caliptra_package_top_0/axi_reset] [get_bd_pins proc_sys_reset_0/aux_reset_in]
 
-# Create clock connections
+# Create clock connections. The PS AXI port runs on the core clock, so the design has one clock domain.
+if {$PL_CORE_CLK_WIZ} {
+  # The Clocking Wizard takes pl0_ref_clk as its input. It is the only PS clock that the golden checkpoint
+  # connects to the PL, and a segmented build cannot add a PS to PL connection.
+  connect_bd_net [get_bd_pins $ps_pl_clk] [get_bd_pins core_clk_wiz_0/clk_in1]
+  connect_bd_net [get_bd_pins core_clk_wiz_0/locked] [get_bd_pins proc_sys_reset_0/dcm_locked]
+  set core_clk_src [get_bd_pins core_clk_wiz_0/clk_out1]
+} else {
+  set core_clk_src [get_bd_pins $ps_pl_clk]
+}
 connect_bd_net \
-  [get_bd_pins $ps_pl_clk] \
+  $core_clk_src \
   [get_bd_pins $ps_axi_aclk] \
   [get_bd_pins proc_sys_reset_0/slowest_sync_clk] \
   [get_bd_pins axi_interconnect_0/aclk] \
   [get_bd_pins caliptra_package_top_0/core_clk] \
-  [get_bd_pins cptra_rom_backdoor_bram_0/s_axi_aclk] \
-  [get_bd_pins caliptra_ss_package_0/core_clk]
+  [get_bd_pins cptra_rom_backdoor_bram_0/s_axi_aclk]
 
 ### Connect BRAM controllers to FPGA wrapper ###
 connect_bd_intf_net [get_bd_intf_pins caliptra_package_top_0/rom_backdoor] [get_bd_intf_pins cptra_rom_backdoor_bram_0/BRAM_PORTA]
@@ -193,6 +228,11 @@ update_compile_order -fileset sources_1
 create_ip_run [get_files caliptra_fpga_project_bd.bd]
 set_property STEPS.SYNTH_DESIGN.ARGS.GATED_CLOCK_CONVERSION $GATED_CLOCK_CONVERSION [get_runs caliptra_fpga_project_bd_caliptra_package_top_0_0_synth_1]
 
+# Skip the simulation netlists of caliptra_package_top. Writing them takes a long time and nothing reads them.
+# The IP cache is disabled because every build starts from an empty project.
+config_ip_cache -disable_cache
+set_property STEPS.SYNTH_DESIGN.TCL.POST [file normalize $fpgaDir/skip_sim_netlist.tcl] [get_runs caliptra_fpga_project_bd_caliptra_package_top_0_0_synth_1]
+
 # Add DDR pin placement constraints
 file copy $fpgaDir/src/ddr4_constraints.xdc $outputDir/ddr4_constraints.xdc
 add_files -fileset constrs_1 $outputDir/ddr4_constraints.xdc
@@ -201,6 +241,18 @@ add_files -fileset constrs_1 $outputDir/ddr4_constraints.xdc
 if {$SEGMENTED} {
   set_property initial_boot true [get_noc_logical_paths]
 }
+
+# Placement and physical optimization settings
+if {$PLACE_DIRECTIVE ne "Default"} {
+  set_property STEPS.PLACE_DESIGN.ARGS.DIRECTIVE $PLACE_DIRECTIVE [get_runs impl_1]
+  if {$PLACE_DIRECTIVE eq "Explore" && [lsearch -exact [list_property [get_runs impl_1]] STEPS.PLACE_DESIGN.ARGS.SUBDIRECTIVE] >= 0} {
+    set_property STEPS.PLACE_DESIGN.ARGS.SUBDIRECTIVE { GPlace.ReduceCongestion.high DPlace.ReducePinDensity.med} [get_runs impl_1]
+  }
+}
+set_property STEPS.PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
+set_property STEPS.PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore [get_runs impl_1]
+set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
+set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore [get_runs impl_1]
 
 # Load a previous NCR
 if {$SEGMENTED} {
@@ -222,17 +274,27 @@ if {$BUILD} {
   set time_start_hw_platform [clock clicks -millisec]
   open_run impl_1
   report_utilization -file $outputDir/utilization.txt
+
+  # Stop here if the routed design does not meet timing, before any image is copied or exported.
+  set worst_setup_slack [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]
+  set worst_hold_slack [get_property SLACK [get_timing_paths -hold -max_paths 1 -nworst 1]]
+  puts stderr "Worst setup slack: $worst_setup_slack ns, worst hold slack: $worst_hold_slack ns"
+  if {$worst_setup_slack < 0 || $worst_hold_slack < 0} {
+    error "Timing not met at CORE_CLK_MHZ=$CORE_CLK_MHZ: setup slack $worst_setup_slack ns, hold slack $worst_hold_slack ns"
+  }
   if {$SEGMENTED} {
+    # The device image is written from the checkpoint of the last implementation step.
+    set final_dcp $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_postroute_physopt.dcp
     if {$SEGMENTED_WRITE_NCR} {
       # Lock the NoC path segments and save the solution for later builds.
       set_property lock true [get_noc_net_routes -of [get_noc_logical_paths -filter {initial_boot == 1}]]
       write_noc_solution -file $fpgaDir/saved_noc_solution.ncr
-      file copy -force $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_routed.dcp $fpgaDir/core_golden_segmented_routed.dcp
+      file copy -force $final_dcp $fpgaDir/core_golden_segmented_routed.dcp
       puts stderr "Replace file in GCS bucket: [exec realpath $fpgaDir/core_golden_segmented_routed.dcp]"
     } else {
       # Verify that the NoC Solutions are identical and the PLD images are compatible.
       exec curl -s -O "https://storage.googleapis.com/caliptra-github-ci-bitstreams/scratch/core_golden_segmented_routed.dcp"
-      pr_verify -initial $fpgaDir/core_golden_segmented_routed.dcp -additional $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_routed.dcp
+      pr_verify -initial $fpgaDir/core_golden_segmented_routed.dcp -additional $final_dcp
     }
     # Copy the PDI containing runtime info to a more convenient location.
     file copy $outputDir/caliptra_fpga_project.runs/impl_1/caliptra_fpga_project_bd_wrapper_pld.pdi $outputDir/runtime_$VERSION.pdi
