@@ -88,15 +88,6 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.85.1
 
-      - name: Prepare ROM patch fuse generator
-        if: inputs.rom_patch_fuses && startsWith(matrix.variant, 'subsystem-2.2-')
-        run: |
-          git submodule update --init --recursive hw/2.2/caliptra-ss
-          python3 -m venv "$RUNNER_TEMP/rom-patch-fuses-venv"
-          "$RUNNER_TEMP/rom-patch-fuses-venv/bin/python3" -m pip install \
-            -r hw/2.2/caliptra-ss/tools/scripts/fuse_ctrl_script/requirements.txt
-          echo "ROM_PATCH_FUSES_PYTHON=$RUNNER_TEMP/rom-patch-fuses-venv/bin/python3" >> "$GITHUB_ENV"
-
       - name: Build bitstream
         env:
           ROM_PATCH_FUSES: ${{ inputs.rom_patch_fuses && 'TRUE' || 'FALSE' }}
@@ -110,7 +101,6 @@ jobs:
           path: |
             hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/rom_patch_fuses.yml
             hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/data
-            hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/doc
             hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/fuse_ctrl/rtl/otp_ctrl.rdl
             hw/2.2/subsystem/fpga/caliptra_build/rom_patch_fuses/src/integration/rtl
           retention-days: 7

@@ -4,7 +4,7 @@
 # Packaging Caliptra allows Vivado to recognize the APB bus as an endpoint for the memory map.
 if {$ROM_PATCH_FUSES} {
   set romPatchFuseDir $outputDir/rom_patch_fuses
-  puts [exec bash $fpgaDir/src/generate_rom_patch_fuses.sh $ssrtlDir $romPatchFuseDir 2>@1]
+  puts [exec bash $fpgaDir/src/apply_rom_patch_fuses.sh $ssrtlDir $romPatchFuseDir 2>@1]
 }
 create_project caliptra_package_project $outputDir -part $PART
 if {$BOARD eq "VCK190"} {

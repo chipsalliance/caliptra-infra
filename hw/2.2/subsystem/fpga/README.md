@@ -70,7 +70,7 @@ or physical-board qualification test.
 
 ### ROM patch fuse storage (2.2 only)
 
-Pass `ROM_PATCH_FUSES=TRUE` to `fpga_configuration.tcl` to generate an expanded
+Pass `ROM_PATCH_FUSES=TRUE` to `fpga_configuration.tcl` to apply an expanded
 vendor non-secret partition. It is disabled by default to preserve the existing
 MCU software fuse map. This does not enlarge the vendor secret partition or
 change the 2.0/2.1 builds.
@@ -84,25 +84,24 @@ operations: 4,024 code/constant bytes, 8 Start/End bytes, 64 Redirect bytes, and
 The patch allocation begins 512 bytes into the vendor non-secret partition;
 this build option provides capacity, not a ROM loader or provisioning protocol.
 
-Generation uses the pinned subsystem's fuse generator with
-[rom_patch_fuses.yml](src/rom_patch_fuses.yml), staging templates and all generated
-RTL, RDL, C maps, and documentation under `caliptra_build/rom_patch_fuses`.
+The build copies the pinned subsystem's fuse RTL and software maps into
+`caliptra_build/rom_patch_fuses` and applies
+[rom_patch_fuses.patch](src/rom_patch_fuses.patch) using the standard `patch`
+utility, like the USB RTL workaround. No Python or pip is needed for builds.
+The patch changes three RTL files (`otp_ctrl_part_pkg.sv`, `otp_ctrl_reg_pkg.sv`,
+and `otp_ctrl_core_reg_top.sv`) plus the HJSON/C fuse maps. The fourth generated
+RTL file (`otp_ctrl_prim_reg_top.sv`) and RDL are copied unchanged.
 The logical OTP grows from 4 KiB to 16 KiB to match the existing FPGA OTP backing
 RAM. The subsystem checkout and its generated files are not modified.
 
 For CI, dispatch **FPGA Bitstream build** with variant
 `subsystem-2.2-segmented`, `include_standard=false`, and `rom_patch_fuses=true`.
-The workflow supplies the `ROM_PATCH_FUSES` environment variable, installs the
-generator dependencies in an isolated environment, and uploads the generated
+The workflow supplies the `ROM_PATCH_FUSES` environment variable and uploads the
 maps with the bitstream artifacts. These opt-in bundles are not published as
 standard bitstreams. Explicit `-tclargs ROM_PATCH_FUSES=...` takes precedence
 over the environment variable.
 
-Install the pinned generator's dependencies in the Python environment used by
-Vivado before enabling this option:
-
 ```shell
-python3 -m pip install -r ../../caliptra-ss/tools/scripts/fuse_ctrl_script/requirements.txt
 vivado -nolog -nojournal -mode batch -source fpga_configuration.tcl \
   -tclargs BUILD=TRUE ROM_PATCH_FUSES=TRUE
 ```
@@ -115,17 +114,26 @@ from the emitted `src/fuse_ctrl/data/otp_ctrl_mmap.hjson` and
 compatible. Secret partition sizes and the first 16 non-secret entries are
 preserved, but later partitions (including HEK seeds) move.
 
-To generate collateral without Vivado, choose a new output directory:
+To apply the patch without Vivado, choose a new output directory:
 
 ```shell
-bash src/generate_rom_patch_fuses.sh ../../caliptra-ss /tmp/caliptra-rom-patch-fuses
+bash src/apply_rom_patch_fuses.sh ../../caliptra-ss /tmp/caliptra-rom-patch-fuses
 ```
 
-With the same Python dependencies installed, run the focused generation test:
+Run the focused patch application test (no Python dependencies):
 
 ```shell
 bash tests/rom_patch_fuses_test.sh ../../caliptra-ss
 ```
+
+For maintainers regenerating the patch after a subsystem pin update, use
+[generate_rom_patch_fuses.sh](src/generate_rom_patch_fuses.sh) with
+[rom_patch_fuses.yml](src/rom_patch_fuses.yml). This developer-only step requires
+the pinned subsystem's `tools/scripts/fuse_ctrl_script/requirements.txt`.
+The committed patch was generated from subsystem commit
+`ed6bcc64bcbdf2b4811f2d1d2ce86ee83f058749`. Diff its generated files against the
+pinned originals with `a/src/...` and `b/src/...` labels, and verify that applying
+the patch reproduces the generated files byte-for-byte before updating it.
 
 ### Versal ###
 #### Processing system one time setup: ####
