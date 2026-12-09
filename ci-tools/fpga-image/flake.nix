@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 {
   description = "NixOS SD Card Images for Caliptra FPGAs (AMD/Xilinx VCK-190 & ZCU104)";
 

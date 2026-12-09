@@ -1,3 +1,5 @@
+# Licensed under the Apache-2.0 license
+
 # WireGuard client configuration for a host runner.
 #
 # The host runner dials out to a WireGuard gateway so it can be reached over
