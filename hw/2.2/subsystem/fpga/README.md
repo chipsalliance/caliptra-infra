@@ -127,6 +127,12 @@ This script provides a number of configuration options for features that can be 
 | BUILD=TRUE  | Automatically start building the FPGA.
 | GUI=TRUE    | Open the Vivado GUI.
 | DUAL_ITRNG=TRUE | Dual-iTRNG capable image (default `TRUE`; pass `DUAL_ITRNG=FALSE` for single-source only); requires `ITRNG=TRUE`. |
+| CORE_CLK_MHZ=45 | Frequency of the core clock in MHz. Used when PL_CORE_CLK_WIZ is TRUE.
+| PL_CORE_CLK_WIZ=TRUE | Make the core clock with a Clocking Wizard in the PL, fed by the 120 MHz pl1_ref_clk. A runtime PDI then sets the frequency. FALSE uses pl0_ref_clk as the core clock.
+| PS_PL0_CLK_MHZ=18 | Frequency of pl0_ref_clk from the PS. In a segmented build it must match the golden checkpoint.
+| PLACE_DIRECTIVE=Default | Placer directive.
+
+The build stops with an error if the routed design does not meet timing.
 
 Both `subsystem-2.2-segmented` and `subsystem-2.2-standard` are built with
 `DUAL_ITRNG=TRUE` by default so one image serves both single- and dual-iTRNG
@@ -241,7 +247,7 @@ The VCK-190 board does not populate a physical ULPI USB transceiver on its FMC/P
 #### How It Works ####
 
 1. **Synthesizable 60 MHz ULPI USB3320 PHY + High-Speed Host (`src/caliptra_fpga_ulpi_host.sv`, `src/axil_cdc_bridge.sv`)**
-   - **Spec-Accurate 60.0 MHz ULPI Domain (`ULPI_CLK_DIV = 2`):** Because Versal Segmented Configuration locks the boot-PDI PS-to-PL clock pins, `caliptra_wrapper_top.sv` derives a dedicated **60.0 MHz** `ulpi_clk` in-PL via a `BUFGCE_DIV` (`÷2` from the 120 MHz `i3c_clk`), bridged from the 18 MHz `core_clk` AXI4-Lite fabric through `axil_cdc_bridge.sv`. Both `usb_pie` and `caliptra_fpga_ulpi_host` run at the true 60 MHz ULPI 1.1 rate with **full USB 2.0 spec chirp/suspend timers** (`USB_SIM_CHIRP_TIMERS = 0`), while standard ULPI 1.1 `NXT` flow control paces multi-byte packets across the asynchronous `60 MHz <-> 18 MHz` `usb_synchronizer` / BRAM DMA boundary. Set `ULPI_CLK_DIV=0 USB_SIM_CHIRP_TIMERS=1` only if building the legacy single-clock 18 MHz variant.
+   - **Spec-Accurate 60.0 MHz ULPI Domain (`ULPI_CLK_DIV = 2`):** Because Versal Segmented Configuration locks the boot-PDI PS-to-PL clock pins, `caliptra_wrapper_top.sv` derives a dedicated **60.0 MHz** `ulpi_clk` in-PL via a `BUFGCE_DIV` (`÷2` from the 120 MHz `i3c_clk`), bridged from the `core_clk` AXI4-Lite fabric through `axil_cdc_bridge.sv`. Both `usb_pie` and `caliptra_fpga_ulpi_host` run at the true 60 MHz ULPI 1.1 rate with **full USB 2.0 spec chirp/suspend timers** (`USB_SIM_CHIRP_TIMERS = 0`), while standard ULPI 1.1 `NXT` flow control paces multi-byte packets across the `ulpi_clk <-> core_clk` `usb_synchronizer` / BRAM DMA boundary. Set `ULPI_CLK_DIV=0 USB_SIM_CHIRP_TIMERS=1` only if building the legacy single-clock 18 MHz variant.
    - **ULPI Register, Low-Power & `RXCMD` Emulation:** Connects directly to `caliptra_ss_top`'s synchronous 8-bit SDR ULPI signals (`DATA[7:0]`, `DIR`, `NXT`, `STP`). Emulates a Microchip USB3320 PHY register file (`VID = 0x0424`, `PID = 0x0007`, `FuncCtrl`, `IfcCtrl`, `OtgCtrl`, `Scratch`) with set (`+0x01`) and clear (`+0x02`) aliases, ULPI 1.1 §3.9 Low-Power Mode (`SuspendM = 0`), passive `TermSelect` `linestate` (`J` when FS pull-up is enabled, `SE0` otherwise), and automatic `RXCMD` status bytes (`VbusValid`, `HostDisconnect`, `LineState`).
    - **USB 2.0 High-Speed Reset & Chirp Handshake:** Assertions of `OP_BUS_RESET_HS` drive `SE0`, detect the Device Chirp `K` transmitted by the LPCIP controller (`XcvrSelect = HS`, `TermSelect = FS`, `OpMode = DisableBitStuffing`), reply with the spec-timed (`50 µs`/chirp) alternating `K-J-K-J-K-J` Host Chirp sequence, and latch `hs_active = 1` once the device switches to High-Speed terminations (`FuncCtrl = 0x40`).
    - **Autonomous `Auto-SOF` Keepalive:** When `CTRL.AUTO_SOF_EN` is set in High-Speed mode, the RTL autonomously injects CRC5-checked `SOF` tokens every `125 µs` microframe between host transactions so the LPCIP USB device controller never enters High-Speed suspend (`DSUS` after `3 ms` of idle) while Caliptra Core verifies SHA-384, ECC-384, and ML-DSA/LMS firmware signatures.
