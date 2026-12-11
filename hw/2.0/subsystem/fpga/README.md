@@ -95,6 +95,12 @@ This script provides a number of configuration options for features that can be 
 | ------      | -------
 | BUILD=TRUE  | Automatically start building the FPGA.
 | GUI=TRUE    | Open the Vivado GUI.
+| CORE_CLK_MHZ=50 | Frequency of the core clock in MHz. Used when PL_CORE_CLK_WIZ is TRUE.
+| PL_CORE_CLK_WIZ=TRUE | Make the core clock with a Clocking Wizard in the PL, fed by the 120 MHz pl1_ref_clk. A runtime PDI then sets the frequency. FALSE uses pl0_ref_clk as the core clock.
+| PS_PL0_CLK_MHZ=18 | Frequency of pl0_ref_clk from the PS. In a segmented build it must match the golden checkpoint.
+| PLACE_DIRECTIVE=Default | Placer directive.
+
+The build stops with an error if the routed design does not meet timing.
 
 ### Build boot.bin: ###
 
