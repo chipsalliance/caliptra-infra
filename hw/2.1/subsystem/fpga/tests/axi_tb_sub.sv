@@ -59,6 +59,7 @@ module axi_tb_sub #(
     logic [7:0] mem [2**MEM_AW];
     logic [31:0] wr_log [$];
     int pop_count = 0;
+    int latency = 0;              // Cycles before the first read beat and before the write response.
     int errors = 0;
     int ar_count = 0;
     int aw_count = 0;
@@ -118,6 +119,7 @@ module axi_tb_sub #(
             end
             if (LITE && len != 0) begin $display("ERROR %s: read burst on a Lite port", NAME); errors++; end
             if ((1 << size) > NB) begin $display("ERROR %s: ARSIZE %0d too wide", NAME, size); errors++; end
+            repeat (latency) @(posedge clk);
             for (int i = 0; i <= int'(len); i++) begin
                 ba = beat_addr(addr, size, burst, i);
                 d = '0;
@@ -194,6 +196,7 @@ module axi_tb_sub #(
                     end
                 end
             end
+            repeat (latency) @(posedge clk);
             stall();
             #1;
             bid = id; bresp = 2'b00; bvalid = 1'b1;

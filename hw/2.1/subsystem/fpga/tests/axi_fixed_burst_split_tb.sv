@@ -46,10 +46,35 @@ module axi_fixed_burst_split_tb;
         .aruser(m_aruser), .arvalid(m_arvalid), .arready(m_arready),
         .rid(m_rid), .rdata(m_rdata), .rresp(m_rresp), .rlast(m_rlast), .rvalid(m_rvalid), .rready(m_rready));
 
+    localparam int SCRATCH = 32'hE00;   // Memory that the interrupted INCR writes go to.
+
     int errors = 0;
     int exp_pop = 0;            // Next FIFO read value.
     logic [31:0] exp_push [$];  // Words written to the FIFO register.
     logic [7:0] shadow [4096];
+
+    // After a manager reset, the bursts from before it still pop and push the FIFO register. The
+    // splitter starts the manager's next read and write when they are done, and the counts of the
+    // subordinate at that time are the new expectation.
+    bit resync_rd = 0, resync_wr = 0;
+    always @(posedge clk) begin
+        if (resync_rd && s_arvalid && s_arready) begin exp_pop = u_sub.pop_count; resync_rd = 0; end
+        if (resync_wr && s_awvalid && s_awready) begin exp_push = u_sub.wr_log; resync_wr = 0; end
+    end
+
+    // How often the manager reset cases occurred.
+    int cov_rd_dropped = 0;     // Read beats from before a reset dropped.
+    int cov_wr_dropped = 0;     // Write responses from before a reset dropped.
+    int cov_w_filled = 0;       // Data beats sent for the manager after a reset.
+    int cov_ar_waited = 0;      // Cycles a new read waited for the old ones.
+    int cov_aw_waited = 0;      // Cycles a new write waited for the old ones.
+    always @(posedge clk) begin
+        if (dut.rd_flush && m_rvalid && m_rready) cov_rd_dropped++;
+        if (dut.wr_flush && m_bvalid && m_bready) cov_wr_dropped++;
+        if (dut.wr_flush && m_wvalid && m_wready) cov_w_filled++;
+        if (dut.rd_flush && s_rst_n && s_arvalid) cov_ar_waited++;
+        if (dut.wr_flush && s_rst_n && s_awvalid) cov_aw_waited++;
+    end
 
     function automatic logic [7:0] init_byte(input int a);
         return TAG ^ 8'(a) ^ 8'(a >> 8) ^ 8'h5a;
@@ -74,9 +99,9 @@ module axi_fixed_burst_split_tb;
         for (int i = 0; i <= len; i++) begin
             u_mgr.wbuf[i] = $urandom;
             u_mgr.sbuf[i] = 4'hf;
-            exp_push.push_back(u_mgr.wbuf[i]);
         end
         u_mgr.wr(FIFO, len, 2, burst, IW'($urandom), 32'hBEEF_0000 + 32'(len));
+        for (int i = 0; i <= len; i++) exp_push.push_back(u_mgr.wbuf[i]);
         check(u_mgr.wr_resp == 2'b00, "fifo write response");
         check(u_sub.last_awuser == 32'hBEEF_0000 + 32'(len), "AWUSER not propagated");
     endtask
@@ -126,18 +151,19 @@ module axi_fixed_burst_split_tb;
         end
     endtask
 
-    // Resets the manager while a FIXED burst of 16 beats is in flight, after `beats` data beats.
-    // The manager then accepts every late response, and the subordinate's FIFO counts are taken
-    // over as the new expectation.
-    task automatic manager_reset_mid_burst(input bit write, input int beats);
+    // Resets the manager while a burst of 16 beats is in flight, after `beats` data beats. The
+    // subordinate answers `lat` cycles late, so the burst is still open downstream when the reset
+    // ends and the manager starts its next transactions.
+    task automatic manager_reset_mid_burst(input bit write, input bit fixed, input int beats, input int lat);
         int seen;
+        u_sub.latency = lat;
         fork
             begin
                 if (write) begin
                     for (int i = 0; i < 16; i++) begin u_mgr.wbuf[i] = $urandom; u_mgr.sbuf[i] = 4'hf; end
-                    u_mgr.wr(FIFO, 15, 2, 2'b00, '0, '0);
+                    u_mgr.wr(fixed ? FIFO : SCRATCH, 15, 2, fixed ? 2'b00 : 2'b01, '0, '0);
                 end else begin
-                    u_mgr.rd(FIFO, 15, 2, 2'b00, '0, '0);
+                    u_mgr.rd(fixed ? FIFO : 32'h100, 15, 2, fixed ? 2'b00 : 2'b01, '0, '0);
                 end
             end
             begin
@@ -146,20 +172,17 @@ module axi_fixed_burst_split_tb;
                     @(posedge clk);
                     if (write ? (s_wvalid && s_wready) : (s_rvalid && s_rready)) seen++;
                 end
+                // With no data beat to wait for, the reset comes right after the address.
+                if (beats == 0) do @(posedge clk); while (!(write ? (s_awvalid && s_awready) : (s_arvalid && s_arready)));
             end
         join_any
         disable fork;
         #1;
         s_rst_n = 0;
         u_mgr.arvalid = 0; u_mgr.rready = 0; u_mgr.awvalid = 0; u_mgr.wvalid = 0; u_mgr.bready = 0;
+        resync_rd = 1; resync_wr = 1;
         repeat (3) @(posedge clk);
         #1 s_rst_n = 1;
-        u_mgr.rready = 1; u_mgr.bready = 1;
-        repeat (400) @(posedge clk);
-        #1 u_mgr.rready = 0; u_mgr.bready = 0;
-        check(!s_rvalid && !s_bvalid && !m_arvalid && !m_awvalid && !m_wvalid, "not idle after a manager reset");
-        exp_pop = u_sub.pop_count;
-        exp_push = u_sub.wr_log;
     endtask
 
     initial begin
@@ -185,14 +208,24 @@ module axi_fixed_burst_split_tb;
             random_writes(1500);
         join
 
-        // The manager is reset in the middle of a FIXED burst and then runs again.
-        for (int n = 0; n < 12; n++) begin
-            manager_reset_mid_burst(n[0], 1 + (n * 5) % 14);
-            fifo_read(15, 2'b00);
-            fifo_write(15, 2'b00);
+        // The manager is reset in the middle of a burst and runs again at once: FIXED and INCR
+        // bursts, reads and writes, with the reset after 0 to 14 data beats and the subordinate
+        // answering in step, after the reset, or long after it.
+        for (int n = 0; n < 96; n++) begin
+            manager_reset_mid_burst(n[0], n[1], (n * 5) % 15, (n % 3 == 0) ? 0 : (n % 3 == 1) ? 8 : 40);
+            if (n[2]) begin
+                fifo_read(15, 2'b00);
+                fifo_write(15, 2'b00);
+            end else begin
+                fifo_write(15, 2'b00);
+                fifo_read(15, 2'b00);
+            end
             mem_read(32'h80, 7);
-            mem_write(32'h440 + 64 * n, 7);
+            mem_write(32'h440 + 16 * n, 7);
+            u_sub.latency = 0;
         end
+        repeat (4) @(posedge clk);
+        check(!s_rvalid && !s_bvalid && !m_arvalid && !m_awvalid && !m_wvalid, "not idle at the end");
 
         for (int a = 32'h400; a < 32'hE00; a += 64) mem_read(a, 15);
         repeat (20) @(posedge clk);
@@ -203,9 +236,13 @@ module axi_fixed_burst_split_tb;
         end
         check(u_sub.pop_count == exp_pop, "FIFO pop count");
         for (int i = 0; i < 4096; i++) begin
-            if (i < 32'hF00 || i > 32'hF03) check(u_sub.mem[i] == shadow[i], $sformatf("mem[%h] mismatch", i));
+            if (i < SCRATCH || i > 32'hF03) check(u_sub.mem[i] == shadow[i], $sformatf("mem[%h] mismatch", i));
         end
+        check(cov_rd_dropped > 0 && cov_wr_dropped > 0 && cov_w_filled > 0 && cov_ar_waited > 0 && cov_aw_waited > 0,
+              "a manager reset case did not occur");
         errors += u_mgr.errors + u_sub.errors;
+        $display("after resets: read beats dropped=%0d write responses dropped=%0d data beats filled=%0d read wait=%0d write wait=%0d",
+                 cov_rd_dropped, cov_wr_dropped, cov_w_filled, cov_ar_waited, cov_aw_waited);
         $display("reads=%0d writes=%0d sub_ar=%0d sub_aw=%0d fifo_pops=%0d fifo_pushes=%0d fixed_bursts_at_sub=%0d",
                  u_mgr.rd_count, u_mgr.wr_count, u_sub.ar_count, u_sub.aw_count, u_sub.pop_count,
                  u_sub.wr_log.size(), u_sub.fixed_rd_bursts + u_sub.fixed_wr_bursts);

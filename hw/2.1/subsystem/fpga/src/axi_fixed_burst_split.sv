@@ -13,10 +13,14 @@
 // flight, and later transactions of that direction wait until it completes. Reads and writes are
 // independent.
 //
+// Writes: a write address goes downstream only when the data of the previous one is complete, and
+// data moves only after its address. The address of a split beat is sent when its data is valid.
+//
 // Manager reset: s_rst_n is the reset of the manager, sampled on clk. While it is low the splitter
-// forgets every burst in flight and starts no transaction, so it restarts with the manager.
-// Responses to forgotten transactions pass through to the manager. A beat of a split write is
-// offered downstream only when its data is valid, so its address is not sent ahead of the data.
+// forgets every burst in flight and starts no transaction. The transactions already sent downstream
+// then complete without the manager: their responses are dropped, and a write address whose data
+// is not complete gets the missing beats with no strobe set. New transactions of a direction wait
+// until none of these is left.
 
 module axi_fixed_burst_split #(
     parameter int AW = 32,
@@ -103,39 +107,41 @@ module axi_fixed_burst_split #(
     localparam logic [1:0] BURST_INCR  = 2'b01;
     localparam logic [1:0] RESP_OKAY   = 2'b00;
 
+    // Width of the counts of transactions in flight downstream. A split burst has up to 256.
+    localparam int unsigned DN_W = 9;
     // Pass-through bursts in flight per direction. New pass-through bursts stall at the limit.
-    localparam int unsigned OUT_W   = 5;
-    localparam logic [OUT_W-1:0] OUT_MAX = '1;
+    localparam logic [DN_W-1:0] PASS_MAX = 9'd31;
 
     // ---------------------------------------------------------------------------------------------
     // Read
     // ---------------------------------------------------------------------------------------------
-    logic             rd_split;     // A FIXED burst is being split.
-    logic [OUT_W-1:0] rd_out;       // Pass-through bursts waiting for their last beat.
-    logic             rd_ar_pend;   // Split: beats remain to be requested.
-    logic [7:0]       rd_ar_left;   // Split: beats to request after the current one.
-    logic [7:0]       rd_r_left;    // Split: beats to return after the current one.
-    logic [IW-1:0]    rd_id;
-    logic [AW-1:0]    rd_addr;
-    logic [2:0]       rd_size;
-    logic             rd_lock;
-    logic [UW-1:0]    rd_user;
+    logic            rd_split;     // A FIXED burst is being split.
+    logic            rd_flush;     // Bursts from before a manager reset are completing.
+    logic [DN_W-1:0] rd_dn;        // Bursts sent downstream that wait for their last beat.
+    logic            rd_ar_pend;   // Split: beats remain to be requested.
+    logic [7:0]      rd_ar_left;   // Split: beats to request after the current one.
+    logic [7:0]      rd_r_left;    // Split: beats to return after the current one.
+    logic [IW-1:0]   rd_id;
+    logic [AW-1:0]   rd_addr;
+    logic [2:0]      rd_size;
+    logic            rd_lock;
+    logic [UW-1:0]   rd_user;
 
     logic s_ar_fixed;
     logic rd_pass_ok;
-    logic rd_pass_hs;
     logic rd_fixed_hs;
-    logic rd_pass_last_hs;
+    logic m_ar_hs;
+    logic m_r_last_hs;
 
-    assign s_ar_fixed      = (s_arburst == BURST_FIXED) && (s_arlen != 8'd0);
-    assign rd_pass_ok      = !rd_split && !s_ar_fixed && (rd_out != OUT_MAX);
-    assign rd_pass_hs      = rd_pass_ok && s_arvalid && m_arready;
-    assign rd_fixed_hs     = !rd_split && s_ar_fixed && s_arvalid && (rd_out == '0);
-    assign rd_pass_last_hs = !rd_split && m_rvalid && s_rready && m_rlast;
+    assign s_ar_fixed  = (s_arburst == BURST_FIXED) && (s_arlen != 8'd0);
+    assign rd_pass_ok  = !rd_flush && !rd_split && !s_ar_fixed && (rd_dn < PASS_MAX);
+    assign rd_fixed_hs = !rd_flush && !rd_split && s_ar_fixed && s_arvalid && (rd_dn == '0);
+    assign m_ar_hs     = m_arvalid && m_arready;
+    assign m_r_last_hs = m_rvalid && m_rready && m_rlast;
 
-    assign s_arready = rd_split   ? 1'b0 :
-                       s_ar_fixed ? (rd_out == '0) :
-                                    (m_arready && (rd_out != OUT_MAX));
+    assign s_arready = (rd_flush || rd_split) ? 1'b0 :
+                       s_ar_fixed             ? (rd_dn == '0) :
+                                                (m_arready && (rd_dn < PASS_MAX));
 
     assign m_arvalid = rd_split ? rd_ar_pend : (rd_pass_ok && s_arvalid);
     assign m_arid    = rd_split ? rd_id      : s_arid;
@@ -146,8 +152,8 @@ module axi_fixed_burst_split #(
     assign m_arlock  = rd_split ? rd_lock    : s_arlock;
     assign m_aruser  = rd_split ? rd_user    : s_aruser;
 
-    assign s_rvalid = m_rvalid;
-    assign m_rready = s_rready;
+    assign s_rvalid = m_rvalid && !rd_flush;
+    assign m_rready = s_rready || rd_flush;
     assign s_rdata  = m_rdata;
     assign s_rresp  = m_rresp;
     assign s_rid    = rd_split ? rd_id             : m_rid;
@@ -155,8 +161,26 @@ module axi_fixed_burst_split #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
+            rd_dn    <= '0;
+            rd_flush <= 1'b0;
+        end else begin
+            if (m_ar_hs && !m_r_last_hs) begin
+                rd_dn <= rd_dn + 1'b1;
+            end else if (!m_ar_hs && m_r_last_hs && (rd_dn != '0)) begin
+                rd_dn <= rd_dn - 1'b1;
+            end
+
+            if (!s_rst_n) begin
+                rd_flush <= 1'b1;
+            end else if (rd_dn == '0) begin
+                rd_flush <= 1'b0;
+            end
+        end
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
             rd_split   <= 1'b0;
-            rd_out     <= '0;
             rd_ar_pend <= 1'b0;
             rd_ar_left <= '0;
             rd_r_left  <= '0;
@@ -167,15 +191,8 @@ module axi_fixed_burst_split #(
             rd_user    <= '0;
         end else if (!s_rst_n) begin
             rd_split   <= 1'b0;
-            rd_out     <= '0;
             rd_ar_pend <= 1'b0;
         end else begin
-            if (rd_pass_hs && !rd_pass_last_hs) begin
-                rd_out <= rd_out + 1'b1;
-            end else if (!rd_pass_hs && rd_pass_last_hs && (rd_out != '0)) begin
-                rd_out <= rd_out - 1'b1;
-            end
-
             if (rd_fixed_hs) begin
                 rd_split   <= 1'b1;
                 rd_ar_pend <= 1'b1;
@@ -189,7 +206,7 @@ module axi_fixed_burst_split #(
             end
 
             if (rd_split) begin
-                if (m_arvalid && m_arready) begin
+                if (m_ar_hs) begin
                     if (rd_ar_left == '0) begin
                         rd_ar_pend <= 1'b0;
                     end else begin
@@ -210,47 +227,39 @@ module axi_fixed_burst_split #(
     // ---------------------------------------------------------------------------------------------
     // Write
     // ---------------------------------------------------------------------------------------------
-    logic             wr_split;     // A FIXED burst is being split.
-    logic [OUT_W-1:0] wr_out;       // Pass-through bursts waiting for their response.
-    logic [OUT_W-1:0] w_owed;       // Pass-through bursts whose data is not complete.
-    logic             wr_issue;     // Split: beats remain to be issued.
-    logic [7:0]       wr_left;      // Split: beats to issue after the current one.
-    logic             wr_aw_sent;   // Split: address of the current beat accepted.
-    logic             wr_w_sent;    // Split: data of the current beat accepted.
-    logic [8:0]       wr_b_left;    // Split: responses still to collect.
-    logic [1:0]       wr_resp;      // Split: first response that is not OKAY.
-    logic [IW-1:0]    wr_id;
-    logic [AW-1:0]    wr_addr;
-    logic [2:0]       wr_size;
-    logic             wr_lock;
-    logic [UW-1:0]    wr_user;
+    logic            wr_split;     // A FIXED burst is being split.
+    logic            wr_flush;     // Bursts from before a manager reset are completing.
+    logic [DN_W-1:0] wr_dn;        // Addresses sent downstream that wait for their response.
+    logic [8:0]      w_left;       // Data beats still to send for the address sent last.
+    logic            wr_issue;     // Split: beats remain to be issued.
+    logic [7:0]      wr_left;      // Split: beats to issue after the current one.
+    logic [8:0]      wr_b_left;    // Split: responses still to collect.
+    logic [1:0]      wr_resp;      // Split: first response that is not OKAY.
+    logic [IW-1:0]   wr_id;
+    logic [AW-1:0]   wr_addr;
+    logic [2:0]      wr_size;
+    logic            wr_lock;
+    logic [UW-1:0]   wr_user;
 
     logic s_aw_fixed;
     logic wr_pass_ok;
-    logic wr_pass_hs;
     logic wr_fixed_hs;
-    logic wr_pass_b_hs;
-    logic w_pass_last_hs;
-    logic wr_aw_hs;
-    logic wr_w_hs;
-    logic wr_beat_done;
+    logic m_aw_hs;
+    logic m_w_hs;
+    logic m_b_hs;
 
-    assign s_aw_fixed     = (s_awburst == BURST_FIXED) && (s_awlen != 8'd0);
-    assign wr_pass_ok     = !wr_split && !s_aw_fixed && (wr_out != OUT_MAX);
-    assign wr_pass_hs     = wr_pass_ok && s_awvalid && m_awready;
-    assign wr_fixed_hs    = !wr_split && s_aw_fixed && s_awvalid && (wr_out == '0);
-    assign wr_pass_b_hs   = !wr_split && m_bvalid && s_bready;
-    assign w_pass_last_hs = !wr_split && (w_owed != '0) && s_wvalid && m_wready && s_wlast;
+    assign s_aw_fixed  = (s_awburst == BURST_FIXED) && (s_awlen != 8'd0);
+    assign wr_pass_ok  = !wr_flush && !wr_split && !s_aw_fixed && (wr_dn < PASS_MAX) && (w_left == '0);
+    assign wr_fixed_hs = !wr_flush && !wr_split && s_aw_fixed && s_awvalid && (wr_dn == '0);
+    assign m_aw_hs     = m_awvalid && m_awready;
+    assign m_w_hs      = m_wvalid && m_wready;
+    assign m_b_hs      = m_bvalid && m_bready;
 
-    assign wr_aw_hs     = wr_split && m_awvalid && m_awready;
-    assign wr_w_hs      = wr_split && m_wvalid && m_wready;
-    assign wr_beat_done = wr_issue && (wr_aw_sent || wr_aw_hs) && (wr_w_sent || wr_w_hs);
+    assign s_awready = (wr_flush || wr_split) ? 1'b0 :
+                       s_aw_fixed             ? (wr_dn == '0) :
+                                                (m_awready && (wr_dn < PASS_MAX) && (w_left == '0));
 
-    assign s_awready = wr_split   ? 1'b0 :
-                       s_aw_fixed ? (wr_out == '0) :
-                                    (m_awready && (wr_out != OUT_MAX));
-
-    assign m_awvalid = wr_split ? (wr_issue && !wr_aw_sent && (s_wvalid || wr_w_sent)) : (wr_pass_ok && s_awvalid);
+    assign m_awvalid = wr_split ? (wr_issue && (w_left == '0) && s_wvalid) : (wr_pass_ok && s_awvalid);
     assign m_awid    = wr_split ? wr_id      : s_awid;
     assign m_awaddr  = wr_split ? wr_addr    : s_awaddr;
     assign m_awlen   = wr_split ? 8'd0       : s_awlen;
@@ -259,84 +268,90 @@ module axi_fixed_burst_split #(
     assign m_awlock  = wr_split ? wr_lock    : s_awlock;
     assign m_awuser  = wr_split ? wr_user    : s_awuser;
 
-    // Data follows its address: pass-through data moves only for an accepted address.
-    assign m_wvalid = wr_split ? (wr_issue && !wr_w_sent && s_wvalid) : ((w_owed != '0) && s_wvalid);
-    assign s_wready = wr_split ? (wr_issue && !wr_w_sent && m_wready) : ((w_owed != '0) && m_wready);
-    assign m_wdata  = s_wdata;
-    assign m_wstrb  = s_wstrb;
-    assign m_wlast  = wr_split ? 1'b1 : s_wlast;
+    // During a flush the beats that the manager did not send go out with no strobe set.
+    assign m_wvalid = (w_left != '0) && (wr_flush || s_wvalid);
+    assign s_wready = (w_left != '0) && !wr_flush && m_wready;
+    assign m_wdata  = wr_flush ? '0 : s_wdata;
+    assign m_wstrb  = wr_flush ? '0 : s_wstrb;
+    assign m_wlast  = wr_flush ? (w_left == 9'd1) :
+                      wr_split ? 1'b1 :
+                                 s_wlast;
 
-    assign s_bvalid = wr_split ? (wr_b_left == '0) : m_bvalid;
-    assign s_bid    = wr_split ? wr_id             : m_bid;
-    assign s_bresp  = wr_split ? wr_resp           : m_bresp;
-    assign m_bready = wr_split ? (wr_b_left != '0) : s_bready;
+    assign s_bvalid = wr_flush ? 1'b0 :
+                      wr_split ? (wr_b_left == '0) :
+                                 m_bvalid;
+    assign s_bid    = wr_split ? wr_id   : m_bid;
+    assign s_bresp  = wr_split ? wr_resp : m_bresp;
+    assign m_bready = wr_flush ? 1'b1 :
+                      wr_split ? (wr_b_left != '0) :
+                                 s_bready;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            wr_split   <= 1'b0;
-            wr_out     <= '0;
-            w_owed     <= '0;
-            wr_issue   <= 1'b0;
-            wr_left    <= '0;
-            wr_aw_sent <= 1'b0;
-            wr_w_sent  <= 1'b0;
-            wr_b_left  <= '0;
-            wr_resp    <= RESP_OKAY;
-            wr_id      <= '0;
-            wr_addr    <= '0;
-            wr_size    <= '0;
-            wr_lock    <= 1'b0;
-            wr_user    <= '0;
-        end else if (!s_rst_n) begin
-            wr_split   <= 1'b0;
-            wr_out     <= '0;
-            w_owed     <= '0;
-            wr_issue   <= 1'b0;
-            wr_aw_sent <= 1'b0;
-            wr_w_sent  <= 1'b0;
-            wr_b_left  <= '0;
+            wr_dn    <= '0;
+            w_left   <= '0;
+            wr_flush <= 1'b0;
         end else begin
-            if (wr_pass_hs && !wr_pass_b_hs) begin
-                wr_out <= wr_out + 1'b1;
-            end else if (!wr_pass_hs && wr_pass_b_hs && (wr_out != '0)) begin
-                wr_out <= wr_out - 1'b1;
-            end
-            if (wr_pass_hs && !w_pass_last_hs) begin
-                w_owed <= w_owed + 1'b1;
-            end else if (!wr_pass_hs && w_pass_last_hs) begin
-                w_owed <= w_owed - 1'b1;
+            if (m_aw_hs && !m_b_hs) begin
+                wr_dn <= wr_dn + 1'b1;
+            end else if (!m_aw_hs && m_b_hs && (wr_dn != '0)) begin
+                wr_dn <= wr_dn - 1'b1;
             end
 
+            // An address is sent only when w_left is 0, and data only when it is not.
+            if (m_aw_hs) begin
+                w_left <= {1'b0, m_awlen} + 9'd1;
+            end else if (m_w_hs) begin
+                w_left <= w_left - 1'b1;
+            end
+
+            if (!s_rst_n) begin
+                wr_flush <= 1'b1;
+            end else if ((wr_dn == '0) && (w_left == '0)) begin
+                wr_flush <= 1'b0;
+            end
+        end
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            wr_split  <= 1'b0;
+            wr_issue  <= 1'b0;
+            wr_left   <= '0;
+            wr_b_left <= '0;
+            wr_resp   <= RESP_OKAY;
+            wr_id     <= '0;
+            wr_addr   <= '0;
+            wr_size   <= '0;
+            wr_lock   <= 1'b0;
+            wr_user   <= '0;
+        end else if (!s_rst_n) begin
+            wr_split  <= 1'b0;
+            wr_issue  <= 1'b0;
+            wr_b_left <= '0;
+        end else begin
             if (wr_fixed_hs) begin
-                wr_split   <= 1'b1;
-                wr_issue   <= 1'b1;
-                wr_left    <= s_awlen;
-                wr_aw_sent <= 1'b0;
-                wr_w_sent  <= 1'b0;
-                wr_b_left  <= {1'b0, s_awlen} + 9'd1;
-                wr_resp    <= RESP_OKAY;
-                wr_id      <= s_awid;
-                wr_addr    <= s_awaddr;
-                wr_size    <= s_awsize;
-                wr_lock    <= s_awlock;
-                wr_user    <= s_awuser;
+                wr_split  <= 1'b1;
+                wr_issue  <= 1'b1;
+                wr_left   <= s_awlen;
+                wr_b_left <= {1'b0, s_awlen} + 9'd1;
+                wr_resp   <= RESP_OKAY;
+                wr_id     <= s_awid;
+                wr_addr   <= s_awaddr;
+                wr_size   <= s_awsize;
+                wr_lock   <= s_awlock;
+                wr_user   <= s_awuser;
             end
 
             if (wr_split) begin
-                if (wr_beat_done) begin
-                    wr_aw_sent <= 1'b0;
-                    wr_w_sent  <= 1'b0;
+                if (m_w_hs) begin
                     if (wr_left == '0) begin
                         wr_issue <= 1'b0;
                     end else begin
                         wr_left <= wr_left - 1'b1;
                     end
-                end else begin
-                    if (wr_aw_hs) wr_aw_sent <= 1'b1;
-                    if (wr_w_hs)  wr_w_sent  <= 1'b1;
                 end
-
-                if (m_bvalid && m_bready) begin
+                if (m_b_hs) begin
                     wr_b_left <= wr_b_left - 1'b1;
                     if (wr_resp == RESP_OKAY) wr_resp <= m_bresp;
                 end
