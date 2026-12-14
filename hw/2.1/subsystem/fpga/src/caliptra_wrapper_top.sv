@@ -738,44 +738,88 @@ module caliptra_wrapper_top (
         .UW(`CALIPTRA_AXI_USER_WIDTH)
     ) cptra_core_m_axi (.clk(core_clk), .rst_n(axi_reset));
 
-    // AW
-    assign M_AXI_CALIPTRA_AWADDR =  cptra_core_m_axi.awaddr;
-    assign M_AXI_CALIPTRA_AWBURST = cptra_core_m_axi.awburst;
-    assign M_AXI_CALIPTRA_AWSIZE =  cptra_core_m_axi.awsize;
-    assign M_AXI_CALIPTRA_AWLEN =   cptra_core_m_axi.awlen;
-    assign M_AXI_CALIPTRA_AWUSER =  cptra_core_m_axi.awuser;
-    assign M_AXI_CALIPTRA_AWID = cptra_core_m_axi.awid;
-    assign M_AXI_CALIPTRA_AWLOCK = cptra_core_m_axi.awlock;
-    assign M_AXI_CALIPTRA_AWVALID = cptra_core_m_axi.awvalid;
-    assign cptra_core_m_axi.awready = M_AXI_CALIPTRA_AWREADY;
-    // W
-    assign M_AXI_CALIPTRA_WDATA =   cptra_core_m_axi.wdata;
-    assign M_AXI_CALIPTRA_WSTRB =   cptra_core_m_axi.wstrb;
-    assign M_AXI_CALIPTRA_WVALID =  cptra_core_m_axi.wvalid;
-    assign cptra_core_m_axi.wready = M_AXI_CALIPTRA_WREADY;
-    assign M_AXI_CALIPTRA_WLAST =   cptra_core_m_axi.wlast;
-    // B
-    assign cptra_core_m_axi.bresp =    M_AXI_CALIPTRA_BRESP;
-    assign cptra_core_m_axi.bid =      M_AXI_CALIPTRA_BID;
-    assign cptra_core_m_axi.bvalid =   M_AXI_CALIPTRA_BVALID;
-    assign M_AXI_CALIPTRA_BREADY = cptra_core_m_axi.bready;
-    // AR
-    assign M_AXI_CALIPTRA_ARADDR = cptra_core_m_axi.araddr;
-    assign M_AXI_CALIPTRA_ARBURST = cptra_core_m_axi.arburst;
-    assign M_AXI_CALIPTRA_ARSIZE = cptra_core_m_axi.arsize;
-    assign M_AXI_CALIPTRA_ARLEN = cptra_core_m_axi.arlen;
-    assign M_AXI_CALIPTRA_ARUSER = cptra_core_m_axi.aruser;
-    assign M_AXI_CALIPTRA_ARID = cptra_core_m_axi.arid;
-    assign M_AXI_CALIPTRA_ARLOCK = cptra_core_m_axi.arlock;
-    assign M_AXI_CALIPTRA_ARVALID = cptra_core_m_axi.arvalid;
-    assign cptra_core_m_axi.arready = M_AXI_CALIPTRA_ARREADY;
-    // R
-    assign cptra_core_m_axi.rdata =    M_AXI_CALIPTRA_RDATA;
-    assign cptra_core_m_axi.rresp =    M_AXI_CALIPTRA_RRESP;
-    assign cptra_core_m_axi.rid =      M_AXI_CALIPTRA_RID;
-    assign cptra_core_m_axi.rlast =    M_AXI_CALIPTRA_RLAST;
-    assign cptra_core_m_axi.rvalid =   M_AXI_CALIPTRA_RVALID;
-    assign M_AXI_CALIPTRA_RREADY = cptra_core_m_axi.rready;
+    // The interconnect does not support FIXED bursts. Each beat of one goes out as its own
+    // transaction.
+    logic [15:0] cptra_core_m_axi_bid;
+    logic [15:0] cptra_core_m_axi_rid;
+    axi_fixed_burst_split #(
+        .AW(32),
+        .DW(`CALIPTRA_AXI_DATA_WIDTH),
+        .IW(16),
+        .UW(`CALIPTRA_AXI_USER_WIDTH)
+    ) cptra_core_m_axi_fixed_split (
+        .clk      (core_clk),
+        .rst_n    (S_AXI_WRAPPER_ARESETN),
+        .s_rst_n  (caliptra_ss_top_0.caliptra_top_dut.cptra_noncore_rst_b),
+        .s_awid   (cptra_core_m_axi.awid[15:0]),
+        .s_awaddr (cptra_core_m_axi.awaddr),
+        .s_awlen  (cptra_core_m_axi.awlen),
+        .s_awsize (cptra_core_m_axi.awsize),
+        .s_awburst(cptra_core_m_axi.awburst),
+        .s_awlock (cptra_core_m_axi.awlock),
+        .s_awuser (cptra_core_m_axi.awuser),
+        .s_awvalid(cptra_core_m_axi.awvalid),
+        .s_awready(cptra_core_m_axi.awready),
+        .s_wdata  (cptra_core_m_axi.wdata),
+        .s_wstrb  (cptra_core_m_axi.wstrb),
+        .s_wlast  (cptra_core_m_axi.wlast),
+        .s_wvalid (cptra_core_m_axi.wvalid),
+        .s_wready (cptra_core_m_axi.wready),
+        .s_bid    (cptra_core_m_axi_bid),
+        .s_bresp  (cptra_core_m_axi.bresp),
+        .s_bvalid (cptra_core_m_axi.bvalid),
+        .s_bready (cptra_core_m_axi.bready),
+        .s_arid   (cptra_core_m_axi.arid[15:0]),
+        .s_araddr (cptra_core_m_axi.araddr),
+        .s_arlen  (cptra_core_m_axi.arlen),
+        .s_arsize (cptra_core_m_axi.arsize),
+        .s_arburst(cptra_core_m_axi.arburst),
+        .s_arlock (cptra_core_m_axi.arlock),
+        .s_aruser (cptra_core_m_axi.aruser),
+        .s_arvalid(cptra_core_m_axi.arvalid),
+        .s_arready(cptra_core_m_axi.arready),
+        .s_rid    (cptra_core_m_axi_rid),
+        .s_rdata  (cptra_core_m_axi.rdata),
+        .s_rresp  (cptra_core_m_axi.rresp),
+        .s_rlast  (cptra_core_m_axi.rlast),
+        .s_rvalid (cptra_core_m_axi.rvalid),
+        .s_rready (cptra_core_m_axi.rready),
+        .m_awid   (M_AXI_CALIPTRA_AWID),
+        .m_awaddr (M_AXI_CALIPTRA_AWADDR),
+        .m_awlen  (M_AXI_CALIPTRA_AWLEN),
+        .m_awsize (M_AXI_CALIPTRA_AWSIZE),
+        .m_awburst(M_AXI_CALIPTRA_AWBURST),
+        .m_awlock (M_AXI_CALIPTRA_AWLOCK),
+        .m_awuser (M_AXI_CALIPTRA_AWUSER),
+        .m_awvalid(M_AXI_CALIPTRA_AWVALID),
+        .m_awready(M_AXI_CALIPTRA_AWREADY),
+        .m_wdata  (M_AXI_CALIPTRA_WDATA),
+        .m_wstrb  (M_AXI_CALIPTRA_WSTRB),
+        .m_wlast  (M_AXI_CALIPTRA_WLAST),
+        .m_wvalid (M_AXI_CALIPTRA_WVALID),
+        .m_wready (M_AXI_CALIPTRA_WREADY),
+        .m_bid    (M_AXI_CALIPTRA_BID),
+        .m_bresp  (M_AXI_CALIPTRA_BRESP),
+        .m_bvalid (M_AXI_CALIPTRA_BVALID),
+        .m_bready (M_AXI_CALIPTRA_BREADY),
+        .m_arid   (M_AXI_CALIPTRA_ARID),
+        .m_araddr (M_AXI_CALIPTRA_ARADDR),
+        .m_arlen  (M_AXI_CALIPTRA_ARLEN),
+        .m_arsize (M_AXI_CALIPTRA_ARSIZE),
+        .m_arburst(M_AXI_CALIPTRA_ARBURST),
+        .m_arlock (M_AXI_CALIPTRA_ARLOCK),
+        .m_aruser (M_AXI_CALIPTRA_ARUSER),
+        .m_arvalid(M_AXI_CALIPTRA_ARVALID),
+        .m_arready(M_AXI_CALIPTRA_ARREADY),
+        .m_rid    (M_AXI_CALIPTRA_RID),
+        .m_rdata  (M_AXI_CALIPTRA_RDATA),
+        .m_rresp  (M_AXI_CALIPTRA_RRESP),
+        .m_rlast  (M_AXI_CALIPTRA_RLAST),
+        .m_rvalid (M_AXI_CALIPTRA_RVALID),
+        .m_rready (M_AXI_CALIPTRA_RREADY)
+    );
+    assign cptra_core_m_axi.bid = `CALIPTRA_AXI_ID_WIDTH'(cptra_core_m_axi_bid);
+    assign cptra_core_m_axi.rid = `CALIPTRA_AXI_ID_WIDTH'(cptra_core_m_axi_rid);
 
 
 `endif
