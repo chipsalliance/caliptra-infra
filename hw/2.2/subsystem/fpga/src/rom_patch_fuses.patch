@@ -2063,3 +2063,14 @@
  } fuse_k;
  
  typedef enum {
+--- a/src/fuse_ctrl/rtl/otp_ctrl.rdl
++++ b/src/fuse_ctrl/rtl/otp_ctrl.rdl
+@@ -339,7 +339,7 @@
+         //default swwe = DIRECT_ACCESS_REGWEN;
+         field {
+             desc = "This is the address for the OTP word to be read or written thrughthe direct access interface. Note that the address is aligned to the access sizeinternally, hence bits 1:0 are ignored for 32bit accesses, and bits 2:0 are ignoredfor 64bit accesses.For the digest calculation command, set this register to the partition base offset.";
+-        } ADDRESS [11:0];
++        } ADDRESS [13:0];
+     } DIRECT_ACCESS_ADDRESS @ 0x84;
+ 
+     DIRECT_ACCESS_ADDRESS.ADDRESS -> swwe = DIRECT_ACCESS_REGWEN.REGWEN;

@@ -89,8 +89,9 @@ The build copies the pinned subsystem's fuse RTL and software maps into
 [rom_patch_fuses.patch](src/rom_patch_fuses.patch) using the standard `patch`
 utility, like the USB RTL workaround. No Python or pip is needed for builds.
 The patch changes three RTL files (`otp_ctrl_part_pkg.sv`, `otp_ctrl_reg_pkg.sv`,
-and `otp_ctrl_core_reg_top.sv`) plus the HJSON/C fuse maps. The fourth generated
-RTL file (`otp_ctrl_prim_reg_top.sv`) and RDL are copied unchanged.
+and `otp_ctrl_core_reg_top.sv`), `otp_ctrl.rdl` (widening
+`DIRECT_ACCESS_ADDRESS.ADDRESS` to `[13:0]`), and the HJSON/C fuse maps. The
+fourth generated RTL file (`otp_ctrl_prim_reg_top.sv`) is copied unchanged.
 The logical OTP grows from 4 KiB to 16 KiB to match the existing FPGA OTP backing
 RAM. The subsystem checkout and its generated files are not modified.
 
@@ -113,6 +114,14 @@ from the emitted `src/fuse_ctrl/data/otp_ctrl_mmap.hjson` and
 `src/fuse_ctrl/rtl/otp_ctrl.rdl`. Existing firmware/images must not be assumed
 compatible. Secret partition sizes and the first 16 non-secret entries are
 preserved, but later partitions (including HEK seeds) move.
+
+**Shared partition lock:** because the ROM patch extends
+`VENDOR_NON_SECRET_PROD_PARTITION`, the original 16 vendor non-secret fuses and
+the 129 ROM patch entries share a single digest and write lock. Programming the
+partition digest and resetting locks both regions against further writes (while
+keeping them readable). Integrators who plan to install a ROM patch after
+initial manufacturing must leave `VENDOR_NON_SECRET_PROD_PARTITION` unlocked
+until the patch is programmed.
 
 To apply the patch without Vivado, choose a new output directory:
 

@@ -14,10 +14,12 @@ test_dir=$(mktemp -d)
 trap 'rm -r -- "$test_dir"' EXIT
 
 before=$(sha256sum "$ss_dir"/src/fuse_ctrl/rtl/otp_ctrl*.sv \
+    "$ss_dir/src/fuse_ctrl/rtl/otp_ctrl.rdl" \
     "$ss_dir/src/fuse_ctrl/data/otp_ctrl_mmap.hjson")
 bash "$fpga_dir/src/apply_rom_patch_fuses.sh" "$ss_dir" "$test_dir/output" \
     >"$test_dir/patch.log" 2>&1 || { cat "$test_dir/patch.log" >&2; exit 1; }
 [[ $(sha256sum "$ss_dir"/src/fuse_ctrl/rtl/otp_ctrl*.sv \
+    "$ss_dir/src/fuse_ctrl/rtl/otp_ctrl.rdl" \
     "$ss_dir/src/fuse_ctrl/data/otp_ctrl_mmap.hjson") == "$before" ]]
 
 rtl="$test_dir/output/src/fuse_ctrl/rtl"
@@ -33,7 +35,7 @@ for ((i = 0; i < 145; i++)); do
     grep -q "CPTRA_SS_VENDOR_SPECIFIC_NON_SECRET_FUSE_$i = $address," "$map"
 done
 grep -q 'CPTRA_SS_LOCK_HEK_PROD_0_RATCHET_SEED = 0x1CE0,' "$map"
-test -s "$rtl/otp_ctrl.rdl"
+grep -q '} ADDRESS \[13:0\];' "$rtl/otp_ctrl.rdl"
 test -s "$test_dir/output/src/fuse_ctrl/data/otp_ctrl_mmap.hjson"
 
 if bash "$fpga_dir/src/apply_rom_patch_fuses.sh" "$ss_dir" "$test_dir/output" \
