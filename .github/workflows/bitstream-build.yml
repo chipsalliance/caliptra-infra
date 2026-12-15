@@ -42,10 +42,6 @@ on:
         description: Also build non-segmented VCK190 bitstreams
         type: boolean
         default: true
-      rom_patch_fuses:
-        description: Enable expanded ROM patch fuses for 2.2 subsystem builds (requires matching MCU software)
-        type: boolean
-        default: false
 
 jobs:
   setup:
@@ -89,12 +85,10 @@ jobs:
         uses: dtolnay/rust-toolchain@1.85.1
 
       - name: Build bitstream
-        env:
-          ROM_PATCH_FUSES: ${{ inputs.rom_patch_fuses && 'TRUE' || 'FALSE' }}
         run: cargo run --manifest-path ci-tools/Cargo.toml -p caliptra-bitstream-downloader -- build --staging-dir "${{ runner.temp }}/bitstream" "${{ matrix.variant }}"
 
       - name: Upload ROM patch fuse maps
-        if: inputs.rom_patch_fuses && startsWith(matrix.variant, 'subsystem-2.2-')
+        if: startsWith(matrix.variant, 'subsystem-2.2-')
         uses: actions/upload-artifact@v4
         with:
           name: caliptra-rom-patch-fuses-${{ matrix.variant }}
@@ -134,5 +128,5 @@ jobs:
 
       # Only published variants are uploaded to GCS by the runner post-job hook.
       - name: Clean up unpublished bundle
-        if: always() && (matrix.publish == false || inputs.rom_patch_fuses)
+        if: always() && matrix.publish == false
         run: rm -rf manifest-bundle

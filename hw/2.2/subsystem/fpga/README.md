@@ -70,10 +70,11 @@ or physical-board qualification test.
 
 ### ROM patch fuse storage (2.2 only)
 
-Pass `ROM_PATCH_FUSES=TRUE` to `fpga_configuration.tcl` to apply an expanded
-vendor non-secret partition. It is disabled by default to preserve the existing
-MCU software fuse map. This does not enlarge the vendor secret partition or
-change the 2.0/2.1 builds.
+All 2.2 subsystem FPGA builds use the expanded vendor non-secret partition as
+their standard fuse map. There is no separate ROM-patch fuse variant or enable
+flag. This does not enlarge the vendor secret partition or change the 2.0/2.1
+builds. Reserving this space does not activate ROM patching; ROM patch loading
+remains optional.
 
 The override keeps the first 16 vendor non-secret entries and appends 129
 32-byte entries (4,128 bytes) for a ROM patch blob: 145 entries, or 4,640 bytes
@@ -82,7 +83,7 @@ with eight redirects needs 4,112 encoded bytes with maximally packed Write
 operations: 4,024 code/constant bytes, 8 Start/End bytes, 64 Redirect bytes, and
 16 Write-header bytes. The encoding tool must respect the 4,128-byte allocation.
 The patch allocation begins 512 bytes into the vendor non-secret partition;
-this build option provides capacity, not a ROM loader or provisioning protocol.
+this allocation provides capacity, not a ROM loader or provisioning protocol.
 
 The build copies the pinned subsystem's fuse RTL and software maps into
 `caliptra_build/rom_patch_fuses` and applies
@@ -96,15 +97,14 @@ The logical OTP grows from 4 KiB to 16 KiB to match the existing FPGA OTP backin
 RAM. The subsystem checkout and its generated files are not modified.
 
 For CI, dispatch **FPGA Bitstream build** with variant
-`subsystem-2.2-segmented`, `include_standard=false`, and `rom_patch_fuses=true`.
-The workflow supplies the `ROM_PATCH_FUSES` environment variable and uploads the
-maps with the bitstream artifacts. These opt-in bundles are not published as
-standard bitstreams. Explicit `-tclargs ROM_PATCH_FUSES=...` takes precedence
-over the environment variable.
+`subsystem-2.2-segmented` and `include_standard=false`. Both segmented and
+non-segmented 2.2 subsystem variants use the same expanded fuse map. The workflow
+uploads matching maps with the bitstream artifacts and retains the standard
+bitstream publication policy.
 
 ```shell
 vivado -nolog -nojournal -mode batch -source fpga_configuration.tcl \
-  -tclargs BUILD=TRUE ROM_PATCH_FUSES=TRUE
+  -tclargs BUILD=TRUE
 ```
 
 **Software compatibility:** changing this partition moves subsequent partition
