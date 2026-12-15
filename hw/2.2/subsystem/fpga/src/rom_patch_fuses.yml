@@ -1,0 +1,8 @@
+# Licensed under the Apache-2.0 license
+
+num_vendor_pk_fuses: 16
+num_manuf_vendor_pk_fuses: 1
+num_vendor_secret_fuses: 16
+# Preserve 16 existing entries and append 129 x 32 bytes for a ROM patch blob.
+num_vendor_non_secret_fuses: 145
+num_ratchet_seed_partitions: 8
