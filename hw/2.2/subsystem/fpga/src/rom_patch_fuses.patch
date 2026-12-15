@@ -1,3 +1,19 @@
+MCU ROM patch fuse storage for standard 2.2 subsystem FPGA builds.
+
+Append 129 x 32-byte entries (4,128 bytes) to the existing 16-entry vendor
+non-secret partition for a ROM patch blob. This provides room for a maximally
+packed 4,112-byte blob filling the 4 KiB patch SRAM; it does not activate ROM
+patching. Vendor secret capacity and the original 16 vendor entry offsets stay
+unchanged. The partition digest and later offsets (including HEK/lifecycle)
+move, so MCU fuse/register definitions and provisioning images must match.
+The original entries and patch space share the partition digest/write lock;
+leave the partition unlocked until any planned patch provisioning completes.
+
+Increase logical OTP from 4 KiB to 16 KiB to match the existing FPGA backing
+RAM, and widen DIRECT_ACCESS_ADDRESS.ADDRESS to 14 bits. Applied automatically
+to build-directory copies; the subsystem checkout and 2.0/2.1 builds are unchanged.
+Source subsystem revision: ed6bcc64bcbdf2b4811f2d1d2ce86ee83f058749.
+
 --- a/src/fuse_ctrl/rtl/otp_ctrl_part_pkg.sv
 +++ b/src/fuse_ctrl/rtl/otp_ctrl_part_pkg.sv
 @@ -26,7 +26,7 @@
