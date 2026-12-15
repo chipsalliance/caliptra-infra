@@ -22,6 +22,7 @@ The ARM CPU takes the place of an SOC manager and can drive stimulus to Caliptra
   - Controls resets, straps, and FPGA wrapper utilities such as the log and debug FIFOs.
 - AXI Interconnect
   - SS requires the integrator to connect the various SS AXI busses to an interconnect to allow MMIO access both from the SOC manager and SS components with an AXI manager interface.
+  - The interconnect is an AMD SmartConnect, which does not support FIXED bursts. `axi_fixed_burst_split` on the AXI manager port of Caliptra Core sends each beat of a FIXED burst as its own transaction.
 - Backdoor memory interfaces
   - The Caliptra Core, MCU, and OTP ROMs are implemented as dual port SRAM's to allow them to be reconfigured without rebuilding. These SRAMs are mapped into the ARM CPU to allow them to be written by the hw-model before taking SS out of reset.
 - Xilinx I3C
