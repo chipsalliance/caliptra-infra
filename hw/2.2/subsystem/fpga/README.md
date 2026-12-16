@@ -147,8 +147,8 @@ strap. ES1 samples are cleared only through the ES1 FIFO reset register, not by
 subsystem reset. Images built with `DUAL_ITRNG=FALSE` report no dual-iTRNG
 capability and ignore strap writes.
 
-This checkout uses Caliptra SS `ed6bcc64` and its pinned `third_party/usb2`
-(`653d8962`) submodule. The FPGA wrapper preserves the existing I3C and backdoor
+This checkout uses Caliptra SS `ae7ebc00` and its pinned `third_party/usb2`
+(`2aa8435a`) submodule. The FPGA wrapper preserves the existing I3C and backdoor
 ROM/OTP interfaces, provides the 4 KiB MCU ROM-patch SRAM, and uses TRNG source 0
 by default with a cold-reset-gated strap (`entropy_ctrl.itrng1_en`) and
 host-fed FIFO to enable TRNG source 1. In **Architecture B**, the FPGA fabric also instantiates
