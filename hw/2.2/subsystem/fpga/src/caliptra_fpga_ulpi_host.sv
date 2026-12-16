@@ -74,11 +74,11 @@ module caliptra_fpga_ulpi_host #(
     localparam int unsigned RST_CHIRP_WAIT_CYC = CLK_HZ / 50;
 
     // When the ULPI PHY clock runs faster than the subsystem AHB/DMA clock
-    // (`hclk` = CORE_CLK_HZ = 18 MHz on VCK-190), `usb_pie` exchanges 64-bit
+    // (`hclk` at CORE_CLK_HZ), `usb_pie` exchanges 64-bit
     // (8-byte) words with `usb_dma` across `usb_synchronizer` (~4.5 hclk
     // cycles per 8-byte word). Standard ULPI 1.1 `NXT` flow control paces
     // multi-byte DATA packets at 1 byte per 4 ULPI clocks (32 ulpi_clk cycles
-    // = 9.6 hclk cycles per 8 bytes at 60/18 MHz) and allows 16 ULPI clocks
+    // = 9.6 hclk cycles per 8 bytes at 60/18 MHz, 24 at 60/45 MHz) and allows 16 ULPI clocks
     // before consuming the first DATAx PID byte so `epinfo_txdata_valid` is
     // always ready without DMA underrun/overrun.
     localparam int unsigned RX_PID_STARTUP_CYC       = (CLK_HZ > CORE_CLK_HZ) ? 16 : 0;
@@ -650,7 +650,7 @@ module caliptra_fpga_ulpi_host #(
                                 dev_pkt_crc_err <= 1'b0;
                                 if ((ulpi_txdata_i[1:0] == 2'b11) && (RX_PID_STARTUP_CYC > 0)) begin
                                     // Hold NXT=0 briefly on DATA0/DATA1 so usb_pie's
-                                    // epinfo_txdata_valid from 18 MHz hclk settles
+                                    // epinfo_txdata_valid from the slower hclk settles
                                     // before USB_PROT_IN_TX_DATA_PID_1 sees txready=1.
                                     ulpi_nxt_o  <= 1'b0;
                                     ll_pace_cnt <= 5'(RX_PID_STARTUP_CYC - 1);
