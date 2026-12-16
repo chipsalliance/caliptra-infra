@@ -16,7 +16,7 @@ The `ci-tools` directory contains various utilities used across the project.
 - **build-image**: Contains the Dockerfile and configuration for the docker image used to cross-compile binaries for Caliptra FPGAs.
 - **file-header-fix**: A tool to check and automatically fix file headers to ensure they contain the required Apache-2.0 license text.
 - **fpga-boss**: A utility for controlling FPGA boards (flashing, resetting, and UART communication), specifically for testing Caliptra firmware on VCK-190 and ZCU104 boards.
-- **fpga-image**: NixOS flake (`ci-tools/fpga-image/flake.nix`) generating reproducible `ci` and `dev` SD card images for Caliptra 2.x VCK-190 (`core`, `subsystem`) and Caliptra 1.x ZCU104 (`zcu104`) FPGA boards.
+- **fpga-image**: NixOS flake (`ci-tools/fpga-image/flake.nix`) generating reproducible `ci` and `dev` SD card images for Caliptra 2.x VCK-190 (`subsystem`, which runs both `core` and `subsystem` bitstreams) and Caliptra 1.x ZCU104 (`zcu104`) FPGA boards.
 - **github-runner**: Infrastructure and code for launching self-hosted GitHub Actions runners within ephemeral Google Compute Engine VMs.
 - **host-runner**: NixOS configuration for the Raspberry Pi "host runners" that manage and oversee clusters of FPGA boards.
 - **release**: Scripts and tools for generating release artifacts, including calculating RTL hashes and packaging ROM/FMC binaries.

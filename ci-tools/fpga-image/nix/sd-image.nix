@@ -3,7 +3,7 @@
 # Rootless FPGA SD Card Image Builder for NixOS (VCK-190 2.x & ZCU104 1.x).
 #
 # Produces an MBR-partitioned disk image matching the exact layout required by
-# `fpga-boss` across VCK-190 (`core`, `subsystem`) and ZCU104 (`zcu104`):
+# `fpga-boss` across VCK-190 (`subsystem`) and ZCU104 (`zcu104`):
 #   - p1: FAT32 bootable partition containing board boot firmware, kernel, and U-Boot script
 #   - p2: 8-sector partition containing the `CONFIG_PARTITION` sentinel
 #   - p3: Root filesystem:
@@ -330,12 +330,11 @@ in
   options.fpga = {
     variant = lib.mkOption {
       type = lib.types.enum [
-        "core"
         "subsystem"
         "zcu104"
       ];
       default = "subsystem";
-      description = "Caliptra FPGA image target (`core` or `subsystem` for VCK-190 2.x, or `zcu104` for ZCU104 1.x).";
+      description = "Caliptra FPGA image target (`subsystem` for VCK-190 2.x, which runs both `core` and `subsystem` bitstreams, or `zcu104` for ZCU104 1.x).";
     };
 
     isDev = lib.mkOption {
