@@ -147,8 +147,8 @@ strap. ES1 samples are cleared only through the ES1 FIFO reset register, not by
 subsystem reset. Images built with `DUAL_ITRNG=FALSE` report no dual-iTRNG
 capability and ignore strap writes.
 
-This checkout uses Caliptra SS `ed6bcc64` and its pinned `third_party/usb2`
-(`653d8962`) submodule. The FPGA wrapper preserves the existing I3C and backdoor
+This checkout uses Caliptra SS `ae7ebc00` and its pinned `third_party/usb2`
+(`2aa8435a`) submodule. The FPGA wrapper preserves the existing I3C and backdoor
 ROM/OTP interfaces, provides the 4 KiB MCU ROM-patch SRAM, and uses TRNG source 0
 by default with a cold-reset-gated strap (`entropy_ctrl.itrng1_en`) and
 host-fed FIFO to enable TRNG source 1. In **Architecture B**, the FPGA fabric also instantiates
@@ -255,7 +255,6 @@ The VCK-190 board does not populate a physical ULPI USB transceiver on its FMC/P
    - **USB 2.0 High-Speed Reset & Chirp Handshake:** Assertions of `OP_BUS_RESET_HS` drive `SE0`, detect the Device Chirp `K` transmitted by the LPCIP controller (`XcvrSelect = HS`, `TermSelect = FS`, `OpMode = DisableBitStuffing`), reply with the spec-timed (`50 µs`/chirp) alternating `K-J-K-J-K-J` Host Chirp sequence, and latch `hs_active = 1` once the device switches to High-Speed terminations (`FuncCtrl = 0x40`).
    - **Autonomous `Auto-SOF` Keepalive:** When `CTRL.AUTO_SOF_EN` is set in High-Speed mode, the RTL autonomously injects CRC5-checked `SOF` tokens every `125 µs` microframe between host transactions so the LPCIP USB device controller never enters High-Speed suspend (`DSUS` after `3 ms` of idle) while Caliptra Core verifies SHA-384, ECC-384, and ML-DSA/LMS firmware signatures.
    - **Hardware Token & Packet Engine:** Generates CRC5 `SETUP`, `IN`, and `OUT` tokens plus CRC16 `DATA0`/`DATA1` payloads from a 512-byte TX buffer (`+0x400..0x5FC`, with legacy 64-byte alias at `+0x40..0x7C`), captures device `DATA0`/`DATA1` responses into a 512-byte RX buffer (`+0x600..0x7FC`, with legacy 64-byte alias at `+0x80..0xBC`) with hardware CRC-16 residual verification (`0x800D`) and babble (`>512 B`) rejection, automatically returns host `ACK` on valid `IN` data, and reports handshake PIDs (`ACK`, `NAK`, `NYET`, `STALL`). TX buffer writes are ignored while a software command is pending or active (allowed during autonomous Auto-SOF).
-   - **ULPI Suspend Workaround (`create_caliptra_package.tcl`):** Applies a single minimal 3-line patch (`src/usb_pie_bug2_fix.patch`) to `third_party/usb2` (`usb_pie.m.vhdl`) for `chipsalliance/usb2#105` Bug 2 (guarding `set_ulpi_req_low_power_mode` with `phy_mode = '1'` and clearing `ulpi_req_txcmd_fct_ctrl_susp_r` / `ulpi_arb_reg_pending_r` on `clear_ulpi_req_low_power_mode` so an orphaned `FuncCtrl Clear SuspendM` (`0x86 0x40`) does not deadlock the ULPI PHY). The previous 60 MHz CDC, clock-mux, OCP EP0 toggle (`chipsalliance/usb2#106`), and `ulpi_stp_async` timing patches are no longer needed with upstream `usb2` `653d8962`.
 
 2. **Zero-Kernel-Change AXI Demux & Subsystem Memory Wiring (`src/caliptra_wrapper_top.sv`, `src/usb_bram_64_512.sv`, `fpga_configuration.tcl`)**
    - **1-to-2 AXI4-Lite Wrapper Demux (`M06_AXI`):** Widens `S_AXI_WRAPPER` to `32 KiB` and routes `addr[14] == 0` (`0xA401_0000..0xA401_3FFF`) to `caliptra_fpga_realtime_regs` and `addr[14] == 1` (`0xA401_4000..0xA401_7FFF`) to `caliptra_fpga_ulpi_host`. Because `/dev/uio0` `map0` already maps `64 KiB` at `0xA401_0000` in the standard CI image, `ModelFpgaRealtime` accesses the USB host at `uio0 map0 + 0x4000` with no kernel or DTB rebuild.
