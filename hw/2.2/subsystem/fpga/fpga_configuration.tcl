@@ -259,7 +259,8 @@ register_axi_subordinate axi_interconnect_0 M13_AXI  0xA4032000 0x00002000 calip
 register_axi_subordinate axi_interconnect_0 M02_AXI  0xA4040000 0x00002000 caliptra_package_top_0/S_AXI_LCC       reg0    S_AXI_LCC          FALSE  "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M03_AXI  0xA8000000 0x01000000 caliptra_package_top_0/S_AXI_MCI       reg0    S_AXI_MCI          TRUE   "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M04_AXI  0xB0040000 0x00020000 caliptra_package_top_0/S_AXI_MCU_ROM   reg0    S_AXI_MCU_ROM      TRUE   "$core_clk_src"
-register_axi_subordinate axi_interconnect_0 M05_AXI  0xA4060000 0x00002000 caliptra_package_top_0/S_AXI_OTP       reg0    S_AXI_OTP          TRUE   "$core_clk_src"
+# The expanded OTP map places the 16 KiB SW_CFG_WINDOW at offset 0x4000.
+register_axi_subordinate axi_interconnect_0 M05_AXI  0xA4060000 0x00008000 caliptra_package_top_0/S_AXI_OTP       reg0    S_AXI_OTP          TRUE   "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M06_AXI  0xA4010000 0x00008000 caliptra_package_top_0/S_AXI_WRAPPER   reg0    S_AXI_WRAPPER      FALSE  "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M07_AXI  0xB0080000 0x00010000 otp_ram_bram_ctrl_0/S_AXI              Mem0    S_AXI_OTP_RAM      TRUE   "$core_clk_src"
 register_axi_subordinate axi_interconnect_0 M08_AXI  0xB00C0000 0x00040000 staging_sram_bram_ctrl_0/S_AXI         Mem0    S_AXI_STAGING_SRAM FALSE  "$core_clk_src"

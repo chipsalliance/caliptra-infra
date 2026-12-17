@@ -235,13 +235,17 @@ This table does not specify reset or accessibility requirements.
 | SS I3C                              | 8 KiB        | 0xA403_0000   | 0xA403_1FFF |
 | SS I3C Spare                        | 8 KiB        | 0xA403_2000   | 0xA403_3FFF |
 | LCC                                 | 8 KiB        | 0xA404_0000   | 0xA404_1FFF |
-| OTP Registers                       | 8 KiB        | 0xA406_0000   | 0xA406_1FFF |
+| OTP controller and SW_CFG_WINDOW    | 32 KiB       | 0xA406_0000   | 0xA406_7FFF |
 | Xilinx I3C                          | 4 KiB        | 0xA408_0000   | 0xA408_0FFF |
 | Xilinx AXI CDMA Control              | 4 KiB        | 0xA408_1000   | 0xA408_1FFF |
 | Caliptra                            | 1 MiB        | 0xA410_0000   | 0xA41F_FFFF |
 | Caliptra 2.2 USB Combo + OCP Recv   | 64 KiB       | 0xA420_0000   | 0xA420_FFFF |
 | Caliptra 2.2 USB Dev0 Block RAM     | 64 KiB       | 0xA430_0000   | 0xA430_FFFF |
 | MCI                                 | 16 MiB       | 0xA800_0000   | 0xA8FF_FFFF |
+
+The read-only `SW_CFG_WINDOW` starts at `0xA406_4000`. For unbuffered partitions
+with read access enabled, the MCU can read a word at this base plus its OTP byte offset.
+The Linux UIO mapping still covers only the first 8 KiB of the controller.
 
 ### Caliptra 2.2 USB Architecture B (Internal ULPI PHY & High-Speed Host Loopback) ###
 
