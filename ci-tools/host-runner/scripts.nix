@@ -29,45 +29,36 @@ rec {
 
     cd /home/${user}
     set -eux
-    DATE_SUFFIX=$(date +%Y%m%d)
 
     mkdir -p ci-images
     pushd ci-images
+    # Only the current image of each variant is kept.
+    rm -f -- *.img.old.*
 
     for VARIANT in "caliptra-fpga-image-core" "caliptra-fpga-image-subsystem" "caliptra-fpga-image-zcu104"; do
         ${rtool}/bin/rtool download_artifact 379559 40993215 fpga-image.yml "$VARIANT" main caliptra-infra > "$VARIANT.zip"
         ${pkgs.unzip}/bin/unzip -o "$VARIANT.zip"
-        (mv "$VARIANT.img" "$VARIANT.img.old.$DATE_SUFFIX" || true)
         mv image.img "$VARIANT.img"
         rm "$VARIANT.zip"
     done
 
-    if [ -f zcu104.img ] && [ ! -L zcu104.img ]; then
-        mv zcu104.img "zcu104.img.old.$DATE_SUFFIX"
-    fi
     ln -sfn caliptra-fpga-image-zcu104.img zcu104.img
 
     popd
 
     mkdir -p dev-images
     pushd dev-images
+    # Only the current image of each variant is kept.
+    rm -f -- *.img.old.*
 
     for VARIANT in "caliptra-fpga-image-core-dev" "caliptra-fpga-image-subsystem-dev" "caliptra-fpga-image-zcu104-dev"; do
         ${rtool}/bin/rtool download_artifact 379559 40993215 fpga-image.yml "$VARIANT" main caliptra-infra > "$VARIANT.zip"
         ${pkgs.unzip}/bin/unzip -o "$VARIANT.zip"
-        (mv "$VARIANT.img" "$VARIANT.img.old.$DATE_SUFFIX" || true)
         mv dev-image.img "$VARIANT.img"
         rm "$VARIANT.zip"
     done
 
     popd
-  '';
-  image-cleanup = pkgs.writeShellScriptBin "image-cleanup" ''
-    set -eux
-    for dir in "/home/${user}/ci-images" "/home/${user}/dev-images"; do
-        cd $dir
-        ${pkgs.fd}/bin/fd --glob "*.img*.old*" --change-older-than "4 weeks" -X rm
-    done
   '';
   fpga-boss-script = pkgs.writeShellScriptBin "fpga.sh" ''
     #!${pkgs.bash}/bin/bash

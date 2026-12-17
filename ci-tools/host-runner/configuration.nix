@@ -148,7 +148,7 @@ in
   systemd.timers."sync-images" = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "Wed *-*-* 05:00:00";
+      OnCalendar = "*-*-* 05:00:00";
       Persistent = true;
     };
   };
@@ -158,22 +158,6 @@ in
       Type = "oneshot";
       User = "${user}";
       ExecStart = "${scripts.sync-images}/bin/sync-images";
-    };
-  };
-
-  systemd.timers."image-cleanup" = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnCalendar = "Sat *-*-* 05:00:00";
-      Persistent = true;
-    };
-  };
-
-  systemd.services."image-cleanup" = {
-    serviceConfig = {
-      Type = "oneshot";
-      User = "${user}";
-      ExecStart = "${scripts.image-cleanup}/bin/image-cleanup";
     };
   };
 }
