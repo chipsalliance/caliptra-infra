@@ -108,10 +108,10 @@ int init_module(void)
     uio_info1.mem[3].size = 0x01000000;
     uio_info1.mem[3].memtype = UIO_MEM_PHYS;
 
-    // OTP
+    // OTP registers and SW_CFG_WINDOW
     uio_info1.mem[4].name = "otp";
     uio_info1.mem[4].addr = 0xA4060000;
-    uio_info1.mem[4].size = 0x00002000;
+    uio_info1.mem[4].size = 0x00008000;
     uio_info1.mem[4].memtype = UIO_MEM_PHYS;
 
 

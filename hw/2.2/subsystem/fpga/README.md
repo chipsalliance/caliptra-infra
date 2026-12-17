@@ -245,7 +245,9 @@ This table does not specify reset or accessibility requirements.
 
 The read-only `SW_CFG_WINDOW` starts at `0xA406_4000`. For unbuffered partitions
 with read access enabled, the MCU can read a word at this base plus its OTP byte offset.
-The Linux UIO mapping still covers only the first 8 KiB of the controller.
+Linux exposes the 32 KiB OTP segment as `/dev/uio1` map 4 (`otp`). The subsystem
+device tree is shared across revisions. Use the window at offset `0x4000` only
+with a bitstream that implements the expanded 2.2 mapping.
 
 ### Caliptra 2.2 USB Architecture B (Internal ULPI PHY & High-Speed Host Loopback) ###
 
