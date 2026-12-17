@@ -36,6 +36,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/kir-0.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.10/24"; })
         ];
       };
       nixosConfigurations."caliptra-hostrunner1" = nixpkgs.lib.nixosSystem {
@@ -50,6 +52,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/kir-1.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.11/24"; })
         ];
       };
       nixosConfigurations."caliptra-hostrunner2" = nixpkgs.lib.nixosSystem {
@@ -80,6 +84,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/kir-3.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.13/24"; })
         ];
       };
       nixosConfigurations."caliptra-hostrunner-bo0" = nixpkgs.lib.nixosSystem {
@@ -108,6 +114,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/svl-0.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.20/24"; })
         ];
       };
       nixosConfigurations."caliptra-hostrunner-svl1" = nixpkgs.lib.nixosSystem {
@@ -122,6 +130,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/svl-1.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.21/24"; })
         ];
       };
       nixosConfigurations."caliptra-hostrunner-svl2" = nixpkgs.lib.nixosSystem {
@@ -136,6 +146,8 @@
         modules = [
           ./configuration.nix
           ./hostrunners/svl-2.nix
+          # Reachable over a WireGuard gateway.
+          (import ./wireguard.nix { address = "10.100.0.22/24"; })
         ];
       };
     };
