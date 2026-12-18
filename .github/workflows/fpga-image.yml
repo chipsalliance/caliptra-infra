@@ -97,6 +97,7 @@ jobs:
               "path:.#boot-bin-${IMAGE_VARIANT}"
               "path:.#system-dtb-${IMAGE_VARIANT}"
               "path:.#linux-xlnx"
+              "path:.#caliptra-fpga-hcd"
               "path:.#fpga-healthd"
             )
           fi

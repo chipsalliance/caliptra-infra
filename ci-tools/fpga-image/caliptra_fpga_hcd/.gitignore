@@ -1,0 +1,11 @@
+# Licensed under the Apache-2.0 license
+
+*.ko
+*.o
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+Module.symvers
+modules.order
+tests/test_cfhcd
