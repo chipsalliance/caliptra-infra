@@ -15,7 +15,7 @@ module axi_tb_sub #(
     parameter logic [7:0] TAG = 8'h00,
     parameter logic [MEM_AW-1:0] FIFO_OFF = 'hF00,
     parameter bit LITE = 1'b0,         // Count bursts as errors.
-    parameter bit NO_FIXED = 1'b0,     // Count multi-beat FIXED bursts as errors.
+    parameter bit NO_FIXED = 1'b0,     // Count FIXED transactions of any length as errors.
     parameter int STALL = 30,
     parameter string NAME = "sub"
 ) (
@@ -63,7 +63,7 @@ module axi_tb_sub #(
     int errors = 0;
     int ar_count = 0;
     int aw_count = 0;
-    int fixed_rd_bursts = 0;      // Multi-beat FIXED bursts seen.
+    int fixed_rd_bursts = 0;      // FIXED transactions seen, single-beat ones included.
     int fixed_wr_bursts = 0;
     int max_rd_len = 0;
     logic [UW-1:0] last_aruser = '0;
@@ -113,7 +113,7 @@ module axi_tb_sub #(
             #1 arready = 1'b0;
             ar_count++;
             if (int'(len) > max_rd_len) max_rd_len = int'(len);
-            if (burst == 2'b00 && len != 0) begin
+            if (burst == 2'b00) begin
                 fixed_rd_bursts++;
                 if (NO_FIXED) begin $display("ERROR %s: FIXED read burst len=%0d", NAME, len); errors++; end
             end
@@ -162,7 +162,7 @@ module axi_tb_sub #(
             last_awuser = awuser; last_awaddr = awaddr;
             #1 awready = 1'b0;
             aw_count++;
-            if (burst == 2'b00 && len != 0) begin
+            if (burst == 2'b00) begin
                 fixed_wr_bursts++;
                 if (NO_FIXED) begin $display("ERROR %s: FIXED write burst len=%0d", NAME, len); errors++; end
             end

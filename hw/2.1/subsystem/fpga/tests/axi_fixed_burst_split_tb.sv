@@ -1,6 +1,6 @@
 // Licensed under the Apache-2.0 license
 
-// Manager -> axi_fixed_burst_split -> subordinate that counts multi-beat FIXED bursts as errors.
+// Manager -> axi_fixed_burst_split -> subordinate that counts FIXED transactions as errors.
 module axi_fixed_burst_split_tb;
     localparam int AW = 32, DW = 32, IW = 4, UW = 32;
     localparam logic [7:0] TAG = 8'hA7;
@@ -199,6 +199,8 @@ module axi_fixed_burst_split_tb;
         fifo_write(15, 2'b00);
         fifo_read(1, 2'b00);
         fifo_write(1, 2'b00);
+        fifo_read(0, 2'b00);
+        fifo_write(0, 2'b00);
         check(u_sub.fixed_rd_bursts == 0 && u_sub.fixed_wr_bursts == 0, "FIXED burst reached the subordinate");
 
         // Reads and writes at the same time, as the Caliptra DMA does. Memory reads stay below

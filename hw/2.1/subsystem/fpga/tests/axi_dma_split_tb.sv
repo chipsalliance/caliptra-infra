@@ -1,7 +1,7 @@
 // Licensed under the Apache-2.0 license
 
 // The Caliptra DMA's AXI manager through axi_fixed_burst_split to a subordinate that counts a
-// multi-beat FIXED burst as an error.
+// FIXED transaction of any length as an error.
 `timescale 1ns/1ps
 
 module axi_dma_split_tb;
@@ -83,6 +83,19 @@ module axi_dma_split_tb;
         dma.xfer(32'h0, 0, 32'h400, 0, 1024);
         for (int i = 0; i < 256; i++)
             check(mem_word('h400 + 4 * i) == src_words[i], $sformatf("memory to memory word %0d", i));
+
+        // Transfers whose last request to the FIFO register is a single beat: 17 words, then 1 word.
+        dma.xfer(32'h800, 0, FIFO_OFF, 1, 68);
+        dma.xfer(32'h800, 0, FIFO_OFF, 1, 4);
+        check(sub.wr_log.size() == 402, "FIFO pushes after single-beat writes");
+        for (int i = 384; i < 402 && i < sub.wr_log.size(); i++)
+            check(sub.wr_log[i] == {TAG, 24'(i == 401 ? 0 : i - 384)}, $sformatf("single-beat write word %0d", i));
+        dma.xfer(FIFO_OFF, 1, 32'hC00, 0, 68);
+        for (int i = 0; i < 17; i++)
+            check(mem_word('hC00 + 4 * i) == {TAG, 24'(384 + i)}, $sformatf("single-beat read word %0d", i));
+        dma.xfer(FIFO_OFF, 1, 32'hC00, 0, 4);
+        check(mem_word('hC00) == {TAG, 24'd401}, "single-word FIFO read");
+        check(sub.pop_count == 402, "FIFO pops after single-beat reads");
 
         repeat (20) @(posedge clk);
         check(sub.fixed_rd_bursts == 0 && sub.fixed_wr_bursts == 0, "the subordinate saw a FIXED burst");

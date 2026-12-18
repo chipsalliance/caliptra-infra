@@ -4,7 +4,9 @@
 //
 // A FIXED burst of N beats becomes N single-beat INCR transactions to the same address, issued in
 // order. Every beat of the burst is returned upstream as one burst, with the worst write response.
-// INCR and WRAP bursts and single-beat transactions pass through combinationally.
+// INCR and WRAP bursts and single-beat transactions pass through combinationally. A single-beat
+// FIXED transaction goes downstream as INCR, so no FIXED transaction of any length leaves the
+// splitter.
 //
 // A manager can then reach FIFO registers through an interconnect that does not support FIXED
 // bursts (AMD SmartConnect).
@@ -148,7 +150,7 @@ module axi_fixed_burst_split #(
     assign m_araddr  = rd_split ? rd_addr    : s_araddr;
     assign m_arlen   = rd_split ? 8'd0       : s_arlen;
     assign m_arsize  = rd_split ? rd_size    : s_arsize;
-    assign m_arburst = rd_split ? BURST_INCR : s_arburst;
+    assign m_arburst = (rd_split || s_arburst == BURST_FIXED) ? BURST_INCR : s_arburst;
     assign m_arlock  = rd_split ? rd_lock    : s_arlock;
     assign m_aruser  = rd_split ? rd_user    : s_aruser;
 
@@ -264,7 +266,7 @@ module axi_fixed_burst_split #(
     assign m_awaddr  = wr_split ? wr_addr    : s_awaddr;
     assign m_awlen   = wr_split ? 8'd0       : s_awlen;
     assign m_awsize  = wr_split ? wr_size    : s_awsize;
-    assign m_awburst = wr_split ? BURST_INCR : s_awburst;
+    assign m_awburst = (wr_split || s_awburst == BURST_FIXED) ? BURST_INCR : s_awburst;
     assign m_awlock  = wr_split ? wr_lock    : s_awlock;
     assign m_awuser  = wr_split ? wr_user    : s_awuser;
 
